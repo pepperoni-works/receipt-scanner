@@ -5,6 +5,21 @@ const SUMMARY_SHEET_NAME = '月別集計';
 const DRIVE_FOLDER_NAME = 'レシート画像';
 const COLS = 15; // 14列 + 画像URL
 const SETTINGS_SHEET_NAME = '_settings';
+const AUDIT_SHEET_NAME = '変更履歴'; // 電子帳簿保存法：登録・訂正・削除の履歴
+
+// アクセストークン（アプリの設定画面の「アクセストークン」と同じ値にする）
+// 空欄のままだとトークン無しで誰でも呼べる（旧動作）。必ず長いランダム文字列を入れること
+const ACCESS_TOKEN = '';
+
+function isAuthorized(e) {
+  if (!ACCESS_TOKEN) return true;
+  const t = (e && e.parameter && e.parameter.token) || '';
+  return t === ACCESS_TOKEN;
+}
+
+function jsonOut(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
 
 // --- Drive画像保存 ---
 function getOrCreateFolder() {
@@ -20,19 +35,74 @@ function saveImageToDrive(base64Data, mediaType, fileName) {
   const safeName = (fileName || 'receipt').replace(/[\/\\:*?"<>|]/g, '_') + '.' + ext;
   const blob = Utilities.newBlob(decoded, mediaType || 'image/jpeg', safeName);
   const file = folder.createFile(blob);
-  file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+  // 共有設定は変えない（非公開のまま。オーナーのGoogleアカウントでのみ閲覧可）
   return file.getUrl();
+}
+
+// 既存のレシート画像を非公開に戻す（GASエディタから一度だけ手動実行する）
+function makeExistingImagesPrivate() {
+  const files = getOrCreateFolder().getFiles();
+  let n = 0;
+  while (files.hasNext()) {
+    const f = files.next();
+    if (f.getSharingAccess() !== DriveApp.Access.PRIVATE) {
+      f.setSharing(DriveApp.Access.PRIVATE, DriveApp.Permission.NONE);
+      n++;
+    }
+  }
+  Logger.log(n + '件を非公開にしました');
+}
+
+// --- 変更履歴（電子帳簿保存法の訂正・削除履歴） ---
+function getAuditSheet() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let s = ss.getSheetByName(AUDIT_SHEET_NAME);
+  if (!s) {
+    s = ss.insertSheet(AUDIT_SHEET_NAME);
+    s.appendRow(['記録日時', '操作', '日付', '店舗名', '金額', '変更前', '変更後']);
+    s.getRange(1, 1, 1, 7).setFontWeight('bold');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function rowToObj(r) {
+  return {
+    date: normDate(r[0]), store: r[1], amount: r[2], category: r[3], taxRate: r[4],
+    payment: r[5], invoice: r[6], memo: r[7], expenseType: r[8], proration: r[9],
+    exTax: r[10], tax: r[11], businessAmount: r[12], createdAt: String(r[13] || ''), driveUrl: r[14] || ''
+  };
+}
+
+function logChange(action, before, after) {
+  try {
+    const ref = after || before || {};
+    getAuditSheet().appendRow([
+      new Date().toLocaleString('ja-JP'), action, normDate(ref.date), ref.store || '', Number(ref.amount) || 0,
+      before ? JSON.stringify(before) : '', after ? JSON.stringify(after) : ''
+    ]);
+  } catch (err) {
+    console.warn('変更履歴の記録に失敗: ' + err.message);
+  }
 }
 
 // --- POST ---
 function doPost(e) {
   try {
+    if (!isAuthorized(e)) return jsonOut({ success: false, error: 'unauthorized' });
     const data = JSON.parse(e.postData.contents);
     const sheet = SpreadsheetApp.openById(SHEET_ID).getSheetByName(SHEET_NAME);
 
     if (data.action === 'delete') return handleDelete(sheet, data);
     if (data.action === 'update') return handleUpdate(sheet, data);
     if (data.action === 'saveSettings') return handleSaveSettings(data);
+
+    // 再送による二重登録を防ぐ（オフライン保存待ちからの再送など）
+    if (data.clientId) {
+      const cache = CacheService.getScriptCache();
+      const key = 'cid_' + data.clientId;
+      if (cache.get(key)) return jsonOut({ success: true, duplicate: true });
+    }
 
     // ヘッダー行がなければ追加
     if (sheet.getLastRow() === 0) {
@@ -52,16 +122,19 @@ function doPost(e) {
     }
 
     const amt = Number(data.amount) || 0;
-    sheet.appendRow([
+    const newRow = [
       data.date, data.store, amt, data.category || '雑費',
       data.taxRate || '', data.payment || '', data.invoice || '',
       data.memo || '', data.expenseType || '事業',
-      (Number(data.proration) || 100) + '%',
+      (data.proration === 0 || data.proration === '0' ? 0 : (Number(data.proration) || 100)) + '%',
       Number(data.exTax) || 0, Number(data.tax) || 0,
-      Number(data.businessAmount) || amt,
+      (data.businessAmount === 0 ? 0 : (Number(data.businessAmount) || amt)),
       new Date().toLocaleString('ja-JP'),
       driveUrl
-    ]);
+    ];
+    sheet.appendRow(newRow);
+    logChange('登録', null, rowToObj(newRow));
+    if (data.clientId) CacheService.getScriptCache().put('cid_' + data.clientId, '1', 21600);
 
     const lr = sheet.getLastRow();
     if (lr > 2) sheet.getRange(2, 1, lr - 1, COLS).sort({ column: 1, ascending: true });
@@ -97,7 +170,9 @@ function findRow(sheet, data) {
 function handleDelete(sheet, data) {
   const row = findRow(sheet, data);
   if (row < 0) return ContentService.createTextOutput(JSON.stringify({ success: false, error: '行が見つかりません' })).setMimeType(ContentService.MimeType.JSON);
+  const before = rowToObj(sheet.getRange(row, 1, 1, COLS).getValues()[0]);
   sheet.deleteRow(row);
+  logChange('削除', before, null);
   updateMonthlySummary();
   return ContentService.createTextOutput(JSON.stringify({ success: true })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -107,14 +182,17 @@ function handleUpdate(sheet, data) {
   if (row < 0) return ContentService.createTextOutput(JSON.stringify({ success: false, error: '行が見つかりません' })).setMimeType(ContentService.MimeType.JSON);
   const u = data.updated, amt = Number(u.amount) || 0;
   // 既存の画像URLを保持
-  const existingUrl = sheet.getRange(row, COLS).getValue() || '';
-  sheet.getRange(row, 1, 1, COLS).setValues([[
+  const beforeRow = sheet.getRange(row, 1, 1, COLS).getValues()[0];
+  const existingUrl = beforeRow[COLS - 1] || '';
+  const afterRow = [
     u.date, u.store, amt, u.category || '雑費', u.taxRate || '', u.payment || '',
     u.invoice || '', u.memo || '', u.expenseType || '事業',
-    (Number(u.proration) || 100) + '%',
-    Number(u.exTax) || 0, Number(u.tax) || 0, Number(u.businessAmount) || amt,
+    (u.proration === 0 || u.proration === '0' ? 0 : (Number(u.proration) || 100)) + '%',
+    Number(u.exTax) || 0, Number(u.tax) || 0, (u.businessAmount === 0 ? 0 : (Number(u.businessAmount) || amt)),
     data.createdAt, existingUrl
-  ]]);
+  ];
+  sheet.getRange(row, 1, 1, COLS).setValues([afterRow]);
+  logChange('訂正', rowToObj(beforeRow), rowToObj(afterRow));
   const lr = sheet.getLastRow();
   if (lr > 2) sheet.getRange(2, 1, lr - 1, COLS).sort({ column: 1, ascending: true });
   updateMonthlySummary();
@@ -125,6 +203,8 @@ function handleUpdate(sheet, data) {
 function doGet(e) {
   const action = (e && e.parameter && e.parameter.action) || 'records';
   try {
+    if (!isAuthorized(e)) return jsonOut({ success: false, error: 'unauthorized' });
+    if (action === 'audit') return handleGetAudit();
     if (action === 'gmail') return handleGmailSearch(e);
     if (action === 'gmail_read') return handleGmailRead(e);
     if (action === 'fetch_url') return handleFetchUrl(e);
@@ -148,6 +228,16 @@ function handleGetRecords() {
     businessAmount: r[12], createdAt: r[13], driveUrl: r[14] || ''
   })).reverse();
   return ContentService.createTextOutput(JSON.stringify({ success: true, records: records })).setMimeType(ContentService.MimeType.JSON);
+}
+
+function handleGetAudit() {
+  const s = getAuditSheet();
+  const lr = s.getLastRow();
+  if (lr <= 1) return jsonOut({ success: true, logs: [] });
+  const from = Math.max(2, lr - 499); // 直近500件
+  const rows = s.getRange(from, 1, lr - from + 1, 7).getValues();
+  const logs = rows.map(r => ({ at: String(r[0]), action: r[1], date: normDate(r[2]), store: r[3], amount: r[4], before: r[5], after: r[6] })).reverse();
+  return jsonOut({ success: true, logs: logs });
 }
 
 // --- 月別集計 ---

@@ -1,0 +1,533 @@
+// =============================================================
+// scanner.js — カメラでレシートの四隅を検出して、まっすぐに切り取る
+//   ・ライブ映像にレシートの枠（ターゲット）を重ねて表示
+//   ・撮影後に四隅を指で微調整 → 台形補正して切り取り
+//   ・連続撮影（まとめ撮り）モード：枠が安定したら自動で撮影
+//   OpenCV.js は初回スキャン時だけ読み込む（約10MB、2回目以降はキャッシュ）
+// =============================================================
+(function () {
+  'use strict';
+
+  const OPENCV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js';
+  const DETECT_SIZE = 480;     // 検出用に縮小する長辺(px)
+  const OUTPUT_MAX = 2400;     // 切り取り後の長辺上限(px)
+
+  // ---------- OpenCV 読み込み ----------
+  let cvPromise = null;
+  function loadOpenCV(timeoutMs = 45000) {
+    if (cvPromise) return cvPromise;
+    cvPromise = new Promise((resolve) => {
+      const done = (cv) => resolve(cv && cv.Mat ? cv : null);
+      const timer = setTimeout(() => { console.warn('OpenCV読み込みタイムアウト'); done(null); }, timeoutMs);
+      const finish = async () => {
+        try {
+          let cv = window.cv;
+          if (!cv) { clearTimeout(timer); return done(null); }
+          if (cv.Mat) { clearTimeout(timer); return done(cv); }
+          if (typeof cv.then === 'function') {
+            // Emscripten の Module は thenable。await すると無限ループするので then で受ける
+            cv.then((m) => {
+              clearTimeout(timer);
+              if (m && m.then) { try { delete m.then; } catch (_) {} }
+              window.cv = m;
+              done(m);
+            });
+            return;
+          }
+          cv.onRuntimeInitialized = () => { clearTimeout(timer); done(window.cv); };
+        } catch (err) {
+          console.warn('OpenCV初期化失敗', err);
+          clearTimeout(timer); done(null);
+        }
+      };
+      if (window.cv && (window.cv.Mat || window.cv.then)) { finish(); return; }
+      const s = document.createElement('script');
+      s.src = OPENCV_URL;
+      s.async = true;
+      s.onload = finish;
+      s.onerror = () => { clearTimeout(timer); console.warn('OpenCV読み込み失敗'); done(null); };
+      document.head.appendChild(s);
+    }).then((cv) => { if (!cv) cvPromise = null; return cv; }); // 失敗時は次回再試行
+    return cvPromise;
+  }
+
+  // ---------- 幾何ユーティリティ ----------
+  function dist(a, b) { return Math.hypot(a.x - b.x, a.y - b.y); }
+
+  // 四点を 左上・右上・右下・左下 の順に並べる
+  function orderPoints(pts) {
+    const cx = pts.reduce((s, p) => s + p.x, 0) / 4;
+    const cy = pts.reduce((s, p) => s + p.y, 0) / 4;
+    const sorted = pts.slice().sort((a, b) => Math.atan2(a.y - cy, a.x - cx) - Math.atan2(b.y - cy, b.x - cx));
+    // atan2 順だと 左上(-135°付近)から時計回りにならぶ
+    let start = 0, best = Infinity;
+    sorted.forEach((p, i) => { const v = p.x + p.y; if (v < best) { best = v; start = i; } });
+    return [0, 1, 2, 3].map(i => sorted[(start + i) % 4]);
+  }
+
+  function polygonArea(q) {
+    let a = 0;
+    for (let i = 0; i < 4; i++) { const p = q[i], n = q[(i + 1) % 4]; a += p.x * n.y - n.x * p.y; }
+    return Math.abs(a) / 2;
+  }
+
+  function defaultQuad(w, h, inset = 0.08) {
+    return [
+      { x: w * inset, y: h * inset }, { x: w * (1 - inset), y: h * inset },
+      { x: w * (1 - inset), y: h * (1 - inset) }, { x: w * inset, y: h * (1 - inset) }
+    ];
+  }
+
+  // ---------- 四隅検出 ----------
+  // source: canvas / video / image。戻り値は source 座標系の四点（見つからなければ null）
+  const detCanvas = document.createElement('canvas');
+  function detectQuad(cv, source, sw, sh) {
+    if (!cv) return null;
+    const scale = DETECT_SIZE / Math.max(sw, sh);
+    const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
+    detCanvas.width = w; detCanvas.height = h;
+    const ctx = detCanvas.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(source, 0, 0, w, h);
+
+    const mats = [];
+    const M = (m) => { mats.push(m); return m; };
+    try {
+      const src = M(cv.matFromImageData(ctx.getImageData(0, 0, w, h)));
+      const gray = M(new cv.Mat());
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      const blur = M(new cv.Mat());
+      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+
+      const maps = [];
+      // A: エッジ（Canny）→ 太らせて閉じる
+      const edges = M(new cv.Mat());
+      cv.Canny(blur, edges, 40, 120);
+      const k = M(cv.Mat.ones(3, 3, cv.CV_8U));
+      cv.dilate(edges, edges, k, new cv.Point(-1, -1), 2);
+      cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, k);
+      maps.push(edges);
+      // B: 明るさ（白いレシート vs 暗い背景）を大津の二値化で
+      const bin = M(new cv.Mat());
+      cv.threshold(blur, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+      cv.morphologyEx(bin, bin, cv.MORPH_OPEN, k);
+      maps.push(bin);
+
+      const imgArea = w * h;
+      let best = null;
+      for (const map of maps) {
+        const contours = M(new cv.MatVector());
+        const hier = M(new cv.Mat());
+        cv.findContours(map, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        for (let i = 0; i < contours.size(); i++) {
+          const c = contours.get(i);
+          const area = cv.contourArea(c);
+          if (area < imgArea * 0.06 || area > imgArea * 0.97) { c.delete(); continue; }
+          const peri = cv.arcLength(c, true);
+          let quad = null;
+          for (const eps of [0.02, 0.03, 0.04, 0.06]) {
+            const approx = new cv.Mat();
+            cv.approxPolyDP(c, approx, eps * peri, true);
+            if (approx.rows === 4 && cv.isContourConvex(approx)) {
+              quad = [];
+              for (let j = 0; j < 4; j++) quad.push({ x: approx.data32S[j * 2], y: approx.data32S[j * 2 + 1] });
+            }
+            approx.delete();
+            if (quad) break;
+          }
+          if (!quad) {
+            // 角が丸い・折れているレシートは外接矩形で近似（充填率が高い時だけ）
+            const rr = cv.minAreaRect(c);
+            const rArea = rr.size.width * rr.size.height;
+            if (rArea > 0 && area / rArea > 0.82) {
+              const pts = cv.RotatedRect.points(rr);
+              quad = pts.map(p => ({ x: p.x, y: p.y }));
+            }
+          }
+          c.delete();
+          if (!quad) continue;
+          const qa = polygonArea(quad);
+          if (!best || qa > best.area) best = { quad, area: qa };
+        }
+      }
+      if (!best) return null;
+      const inv = 1 / scale;
+      return orderPoints(best.quad.map(p => ({
+        x: Math.min(sw, Math.max(0, p.x * inv)),
+        y: Math.min(sh, Math.max(0, p.y * inv))
+      })));
+    } catch (err) {
+      console.warn('四隅検出エラー', err);
+      return null;
+    } finally {
+      mats.forEach(m => { try { m.delete(); } catch (_) {} });
+    }
+  }
+
+  // ---------- 台形補正して切り取り ----------
+  // canvas: 元画像, quad: canvas 座標の四点 → JPEG Blob
+  function warpToBlob(cv, canvas, quad) {
+    const q = orderPoints(quad);
+    let outW = Math.max(dist(q[0], q[1]), dist(q[3], q[2]));
+    let outH = Math.max(dist(q[0], q[3]), dist(q[1], q[2]));
+    const s = Math.min(1, OUTPUT_MAX / Math.max(outW, outH));
+    outW = Math.max(1, Math.round(outW * s)); outH = Math.max(1, Math.round(outH * s));
+    const out = document.createElement('canvas');
+    out.width = outW; out.height = outH;
+
+    if (cv) {
+      const src = cv.imread(canvas);
+      const dst = new cv.Mat();
+      const srcTri = cv.matFromArray(4, 1, cv.CV_32FC2, [q[0].x, q[0].y, q[1].x, q[1].y, q[2].x, q[2].y, q[3].x, q[3].y]);
+      const dstTri = cv.matFromArray(4, 1, cv.CV_32FC2, [0, 0, outW, 0, outW, outH, 0, outH]);
+      const Mt = cv.getPerspectiveTransform(srcTri, dstTri);
+      cv.warpPerspective(src, dst, Mt, new cv.Size(outW, outH), cv.INTER_LINEAR, cv.BORDER_REPLICATE, new cv.Scalar());
+      cv.imshow(out, dst);
+      [src, dst, srcTri, dstTri, Mt].forEach(m => m.delete());
+    } else {
+      // OpenCVが無い時は外接矩形で切るだけ
+      const xs = q.map(p => p.x), ys = q.map(p => p.y);
+      const x0 = Math.min(...xs), y0 = Math.min(...ys);
+      const bw = Math.max(...xs) - x0, bh = Math.max(...ys) - y0;
+      const ss = Math.min(1, OUTPUT_MAX / Math.max(bw, bh));
+      out.width = Math.round(bw * ss); out.height = Math.round(bh * ss);
+      out.getContext('2d').drawImage(canvas, x0, y0, bw, bh, 0, 0, out.width, out.height);
+    }
+    return canvasToBlob(out);
+  }
+
+  function canvasToBlob(canvas, quality = 0.9) {
+    return new Promise((res, rej) => canvas.toBlob(b => b ? res(b) : rej(new Error('画像の書き出しに失敗')), 'image/jpeg', quality));
+  }
+
+  function blobToFile(blob, name) {
+    return new File([blob], name || `receipt_${Date.now()}.jpg`, { type: 'image/jpeg' });
+  }
+
+  // ---------- 画像 → canvas（長辺上限つき） ----------
+  function loadImageToCanvas(fileOrBlob, maxSide = 4096) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(fileOrBlob);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const s = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.naturalWidth * s); c.height = Math.round(img.naturalHeight * s);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('画像を読み込めません')); };
+      img.src = url;
+    });
+  }
+
+  // ---------- 四隅の手動調整エディタ ----------
+  // 戻り値: Promise<Blob|null>（null はキャンセル）
+  function openCropEditor(canvas, initialQuad, cv) {
+    return new Promise((resolve) => {
+      const root = document.createElement('div');
+      root.className = 'scan-editor';
+      root.innerHTML = `
+        <div class="scan-editor-stage">
+          <canvas class="scan-editor-canvas"></canvas>
+          <svg class="scan-editor-svg"><polygon class="scan-quad"></polygon></svg>
+        </div>
+        <p class="scan-hint">四隅の○をドラッグして調整</p>
+        <div class="scan-editor-bar">
+          <button type="button" class="scan-btn" data-act="cancel">撮り直す</button>
+          <button type="button" class="scan-btn" data-act="full">全体を使う</button>
+          <button type="button" class="scan-btn scan-btn-primary" data-act="ok">切り取る</button>
+        </div>`;
+      document.body.appendChild(root);
+      const stage = root.querySelector('.scan-editor-stage');
+      const view = root.querySelector('.scan-editor-canvas');
+      const svg = root.querySelector('.scan-editor-svg');
+      const poly = root.querySelector('.scan-quad');
+
+      let quad = (initialQuad || defaultQuad(canvas.width, canvas.height)).map(p => ({ ...p }));
+      let fit = { s: 1, ox: 0, oy: 0 };
+      const handles = quad.map((_, i) => {
+        const hd = document.createElement('div');
+        hd.className = 'scan-handle';
+        hd.dataset.i = i;
+        stage.appendChild(hd);
+        return hd;
+      });
+
+      function layout() {
+        const r = stage.getBoundingClientRect();
+        const s = Math.min(r.width / canvas.width, r.height / canvas.height);
+        const vw = Math.round(canvas.width * s), vh = Math.round(canvas.height * s);
+        fit = { s, ox: (r.width - vw) / 2, oy: (r.height - vh) / 2 };
+        const dpr = Math.min(2, window.devicePixelRatio || 1);
+        view.width = vw * dpr; view.height = vh * dpr;
+        view.style.width = vw + 'px'; view.style.height = vh + 'px';
+        view.style.left = fit.ox + 'px'; view.style.top = fit.oy + 'px';
+        view.getContext('2d').drawImage(canvas, 0, 0, view.width, view.height);
+        svg.setAttribute('width', r.width); svg.setAttribute('height', r.height);
+        draw();
+      }
+      const toView = (p) => ({ x: fit.ox + p.x * fit.s, y: fit.oy + p.y * fit.s });
+      function draw() {
+        const vp = quad.map(toView);
+        poly.setAttribute('points', vp.map(p => `${p.x},${p.y}`).join(' '));
+        vp.forEach((p, i) => { handles[i].style.left = p.x + 'px'; handles[i].style.top = p.y + 'px'; });
+      }
+
+      let drag = null;
+      stage.addEventListener('pointerdown', (e) => {
+        const r = stage.getBoundingClientRect();
+        const px = e.clientX - r.left, py = e.clientY - r.top;
+        let bi = -1, bd = 48; // 指で掴みやすいよう半径48px以内の一番近い角
+        quad.forEach((p, i) => { const v = toView(p); const d = Math.hypot(v.x - px, v.y - py); if (d < bd) { bd = d; bi = i; } });
+        if (bi < 0) return;
+        drag = { i: bi, id: e.pointerId };
+        handles[bi].classList.add('active');
+        stage.setPointerCapture(e.pointerId);
+        e.preventDefault();
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const r = stage.getBoundingClientRect();
+        quad[drag.i] = {
+          x: Math.min(canvas.width, Math.max(0, (e.clientX - r.left - fit.ox) / fit.s)),
+          y: Math.min(canvas.height, Math.max(0, (e.clientY - r.top - fit.oy) / fit.s))
+        };
+        draw();
+        e.preventDefault();
+      });
+      const endDrag = () => { if (drag) handles[drag.i].classList.remove('active'); drag = null; };
+      stage.addEventListener('pointerup', endDrag);
+      stage.addEventListener('pointercancel', endDrag);
+
+      const close = (val) => { window.removeEventListener('resize', layout); root.remove(); resolve(val); };
+      root.querySelector('.scan-editor-bar').addEventListener('click', async (e) => {
+        const act = e.target.closest('button')?.dataset.act;
+        if (!act) return;
+        if (act === 'cancel') return close(null);
+        try {
+          if (act === 'full') return close(await canvasToBlob(canvas));
+          close(await warpToBlob(cv, canvas, quad));
+        } catch (err) {
+          console.error(err);
+          close(await canvasToBlob(canvas));
+        }
+      });
+      window.addEventListener('resize', layout);
+      requestAnimationFrame(layout);
+    });
+  }
+
+  // 撮影済み・選択済みの画像ファイルを切り取る（ライブカメラが使えない時の経路）
+  async function cropImageFile(file) {
+    const canvas = await loadImageToCanvas(file);
+    const cv = await loadOpenCV(20000);
+    const quad = detectQuad(cv, canvas, canvas.width, canvas.height);
+    const blob = await openCropEditor(canvas, quad, cv);
+    return blob ? blobToFile(blob, file.name.replace(/\.[^.]+$/, '') + '_crop.jpg') : null;
+  }
+
+  // ---------- ライブスキャナー ----------
+  // opts.onCapture(file)       … 1枚撮影モードで切り取りが終わった時
+  // opts.onBatchCapture(blob)  … 連続撮影モードで1枚撮れるたび
+  // opts.onFallback()          … カメラが使えない時（標準カメラへ）
+  // opts.batchCount()          … 連続撮影トレイの現在枚数
+  async function openScanner(opts = {}) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      opts.onFallback && opts.onFallback();
+      return;
+    }
+    const root = document.createElement('div');
+    root.className = 'scanner';
+    root.innerHTML = `
+      <video class="scanner-video" playsinline muted autoplay></video>
+      <svg class="scanner-svg"><polygon class="scan-quad live"></polygon></svg>
+      <div class="scanner-flash"></div>
+      <div class="scanner-top">
+        <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
+        <span class="scanner-status">カメラを起動中…</span>
+        <span class="scan-round-spacer"></span>
+      </div>
+      <div class="scanner-bottom">
+        <div class="scanner-mode">
+          <button type="button" class="scan-mode-btn active" data-mode="single">1枚</button>
+          <button type="button" class="scan-mode-btn" data-mode="batch">まとめ撮り</button>
+        </div>
+        <div class="scanner-controls">
+          <button type="button" class="scan-round scan-alt" data-act="native" aria-label="標準カメラ">📷</button>
+          <button type="button" class="scan-shutter" data-act="shoot" aria-label="撮影"></button>
+          <button type="button" class="scan-round scan-done hidden" data-act="done"><span class="scan-done-count">0</span><small>完了</small></button>
+          <span class="scan-round-spacer scan-done-spacer"></span>
+        </div>
+        <p class="scanner-tip">まとめ撮り：枠が緑で止まると自動で撮影</p>
+      </div>`;
+    document.body.appendChild(root);
+    document.body.classList.add('scanner-open');
+
+    const video = root.querySelector('video');
+    const svg = root.querySelector('svg');
+    const poly = root.querySelector('.scan-quad');
+    const status = root.querySelector('.scanner-status');
+    const flash = root.querySelector('.scanner-flash');
+    const doneBtn = root.querySelector('[data-act="done"]');
+    const doneSpacer = root.querySelector('.scan-done-spacer');
+    const doneCount = root.querySelector('.scan-done-count');
+    const tip = root.querySelector('.scanner-tip');
+
+    let mode = 'single';
+    let stream = null, cv = null, timer = null, closed = false, busy = false;
+    let lastQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
+    const shotCount = () => (opts.batchCount ? opts.batchCount() : 0);
+
+    function updateDone() {
+      const n = shotCount();
+      doneCount.textContent = n;
+      const show = mode === 'batch' || n > 0;
+      doneBtn.classList.toggle('hidden', !show);
+      doneSpacer.classList.toggle('hidden', show);
+      tip.style.visibility = mode === 'batch' ? 'visible' : 'hidden';
+    }
+    updateDone();
+
+    // ボタン操作（カメラ起動前でも反応するよう先に登録）
+    root.addEventListener('click', (e) => {
+      const btn = e.target.closest('button');
+      if (!btn) return;
+      if (btn.dataset.mode) {
+        mode = btn.dataset.mode;
+        root.querySelectorAll('.scan-mode-btn').forEach(b => b.classList.toggle('active', b === btn));
+        needsReset = false; stableFrames = 0;
+        updateDone();
+        return;
+      }
+      const act = btn.dataset.act;
+      if (act === 'close') { close(); if (shotCount() > 0) opts.onDone && opts.onDone(); }
+      else if (act === 'shoot') shoot(false);
+      else if (act === 'done') { close(); opts.onDone && opts.onDone(); }
+      else if (act === 'native') { close(); opts.onFallback && opts.onFallback(); }
+    });
+
+    function close() {
+      if (closed) return;
+      closed = true;
+      clearTimeout(timer);
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      root.remove();
+      document.body.classList.remove('scanner-open');
+    }
+
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: false,
+        video: { facingMode: { ideal: 'environment' }, width: { ideal: 3840 }, height: { ideal: 2160 } }
+      });
+    } catch (err) {
+      console.warn('カメラ起動失敗', err);
+      close();
+      if (typeof showToast === 'function') showToast('カメラを使えないため標準カメラで撮影します', 'error');
+      opts.onFallback && opts.onFallback();
+      return;
+    }
+    if (closed) { stream.getTracks().forEach(t => t.stop()); return; }
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+    status.textContent = 'レシートを枠に収めてください';
+
+    loadOpenCV().then((c) => {
+      cv = c;
+      if (!c && !closed) status.textContent = '自動検出を使えません（手動で四隅を合わせます）';
+    });
+    if (!cv) status.textContent = '検出エンジンを準備中…（初回のみ）';
+
+    // 映像座標 → 画面座標（object-fit: cover）
+    function videoToScreen(p) {
+      const r = video.getBoundingClientRect();
+      const s = Math.max(r.width / video.videoWidth, r.height / video.videoHeight);
+      const ox = (r.width - video.videoWidth * s) / 2, oy = (r.height - video.videoHeight * s) / 2;
+      return { x: ox + p.x * s, y: oy + p.y * s };
+    }
+
+    function drawQuad(q, stable) {
+      const r = video.getBoundingClientRect();
+      svg.setAttribute('width', r.width); svg.setAttribute('height', r.height);
+      if (!q) { poly.setAttribute('points', ''); return; }
+      poly.setAttribute('points', q.map(videoToScreen).map(p => `${p.x},${p.y}`).join(' '));
+      poly.classList.toggle('stable', !!stable);
+    }
+
+    function loop() {
+      if (closed) return;
+      if (cv && video.videoWidth && !busy) {
+        const q = detectQuad(cv, video, video.videoWidth, video.videoHeight);
+        if (q && lastQuad) {
+          const tol = Math.max(video.videoWidth, video.videoHeight) * 0.02;
+          const moved = q.some((p, i) => dist(p, lastQuad[i]) > tol);
+          stableFrames = moved ? 0 : stableFrames + 1;
+        } else {
+          stableFrames = 0;
+        }
+        // 前回撮った位置から枠が外れた／大きく動いた（次のレシートに替えた）ら次の自動撮影を許可
+        if (!q) needsReset = false;
+        else if (needsReset && lastShotQuad) {
+          const far = Math.max(video.videoWidth, video.videoHeight) * 0.08;
+          if (q.some((p, i) => dist(p, lastShotQuad[i]) > far)) needsReset = false;
+        }
+        lastQuad = q;
+        const stable = stableFrames >= 3;
+        drawQuad(q, stable);
+        if (mode === 'batch' && needsReset && shotCount() > 0) status.textContent = `${shotCount()}枚撮影済み — 次のレシートへ`;
+        else if (cv) status.textContent = q ? (stable ? (mode === 'batch' ? 'そのまま…' : 'OK　シャッターを押してください') : '検出中…') : 'レシートを枠に収めてください';
+        if (mode === 'batch' && stable && !needsReset && stableFrames >= 5) {
+          needsReset = true;
+          lastShotQuad = q;
+          shoot(true);
+        }
+      }
+      timer = setTimeout(loop, 160);
+    }
+    loop();
+
+    function grabFrame() {
+      const c = document.createElement('canvas');
+      c.width = video.videoWidth; c.height = video.videoHeight;
+      c.getContext('2d').drawImage(video, 0, 0);
+      return c;
+    }
+
+    async function shoot(auto) {
+      if (busy || !video.videoWidth) return;
+      busy = true;
+      flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
+      try {
+        const frame = grabFrame();
+        const q = (cv && detectQuad(cv, frame, frame.width, frame.height)) || lastQuad;
+        if (mode === 'batch') {
+          needsReset = true; lastShotQuad = q || lastQuad; // 手動で撮った時も同じ位置での自動連写を防ぐ
+          const blob = q ? await warpToBlob(cv, frame, q) : await canvasToBlob(frame);
+          await (opts.onBatchCapture && opts.onBatchCapture(blob));
+          updateDone();
+          if (navigator.vibrate) navigator.vibrate(30);
+          status.textContent = `${shotCount()}枚撮影済み${auto ? '（自動）' : ''}`;
+        } else {
+          video.pause();
+          const blob = await openCropEditor(frame, q, cv);
+          if (blob) {
+            close();
+            opts.onCapture && opts.onCapture(blobToFile(blob));
+            return;
+          }
+          await video.play().catch(() => {});
+        }
+      } catch (err) {
+        console.error('撮影エラー', err);
+        if (typeof showToast === 'function') showToast('撮影に失敗しました: ' + err.message, 'error');
+      } finally {
+        busy = false;
+        stableFrames = 0;
+      }
+    }
+
+  }
+
+  window.ReceiptScanner = { openScanner, cropImageFile, loadOpenCV, detectQuad, warpToBlob, orderPoints, loadImageToCanvas };
+})();

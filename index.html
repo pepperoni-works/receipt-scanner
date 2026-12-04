@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="レシート">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
   <div class="app">
@@ -54,6 +54,14 @@
           Google Apps Script URL
           <span class="setting-help">下の手順でGASをデプロイして取得</span>
           <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
+        </label>
+        <label>
+          アクセストークン
+          <span class="setting-help">GASを自分以外が呼べないようにする合言葉。「生成」→下のGASコードに自動で入るので、そのコードで再デプロイ</span>
+          <span class="token-row">
+            <input type="password" id="gasTokenInput" placeholder="未設定" autocomplete="off">
+            <button type="button" class="btn btn-secondary btn-sm" id="genTokenBtn">生成</button>
+          </span>
         </label>
         <details class="gas-guide">
           <summary class="gas-guide-toggle">GAS URLの取得手順</summary>
@@ -210,6 +218,16 @@
     </section>
 
     <!-- プレビュー＆解析中 -->
+    <!-- まとめ撮り・保存待ち -->
+    <section class="queue-section hidden" id="queueSection">
+      <div class="queue-header">
+        <h2>保存待ち <span class="history-count" id="queueCount"></span></h2>
+      </div>
+      <p class="queue-status" id="queueStatus"></p>
+      <div class="queue-list" id="queueList"></div>
+      <button type="button" class="btn btn-primary btn-block" id="queueSaveAllBtn" disabled>まとめて保存</button>
+    </section>
+
     <section class="preview-section hidden" id="previewSection">
       <div class="preview-image-wrapper">
         <img id="previewImage" alt="レシートプレビュー">
@@ -403,6 +421,7 @@
         <button class="tab-btn" data-tab="monthly">月別</button>
         <button class="tab-btn" data-tab="yearly">年別</button>
         <button class="tab-btn" data-tab="journal">仕訳帳</button>
+        <button class="tab-btn" data-tab="audit">変更ログ</button>
       </div>
       <!-- 一覧タブ -->
       <div class="tab-content active" id="tabList">
@@ -422,6 +441,21 @@
           </select>
           <input type="month" id="filterMonth" placeholder="月で絞り込み">
         </div>
+        <details class="history-search" id="historySearch">
+          <summary>詳しく検索（取引先・金額・期間）</summary>
+          <div class="history-search-body">
+            <input type="search" id="filterStore" placeholder="取引先（店舗名・メモ）">
+            <div class="form-row">
+              <label class="form-half">金額（以上）<input type="number" id="filterAmountMin" inputmode="numeric" min="0"></label>
+              <label class="form-half">金額（以下）<input type="number" id="filterAmountMax" inputmode="numeric" min="0"></label>
+            </div>
+            <div class="form-row">
+              <label class="form-half">日付（から）<input type="date" id="filterFrom"></label>
+              <label class="form-half">日付（まで）<input type="date" id="filterTo"></label>
+            </div>
+            <button type="button" class="btn btn-secondary btn-sm" id="filterClearBtn">条件をクリア</button>
+          </div>
+        </details>
         <div class="history-summary" id="historySummary"></div>
         <div class="history-list" id="allHistoryList">
           <p class="history-empty">読み込み中...</p>
@@ -462,6 +496,11 @@
         <div id="journalPreview">
           <p class="history-empty">年度を選択してください</p>
         </div>
+      </div>
+      <!-- 変更ログタブ（電子帳簿保存法：登録・訂正・削除の記録） -->
+      <div class="tab-content" id="tabAudit">
+        <p class="audit-note">登録・訂正・削除はスプレッドシートの「変更履歴」シートに自動で残ります（直近500件を表示）</p>
+        <div id="auditView"><p class="history-empty">読み込み中...</p></div>
       </div>
       <a class="sheet-link" id="sheetLink" href="#" target="_blank" rel="noopener">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -532,8 +571,8 @@
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/heic-to@1.4.2/dist/iife/heic-to.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script async src="https://docs.opencv.org/4.10.0/opencv.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jscanify@1.3.0/src/jscanify.min.js"></script>
-  <script src="app.js?v=24"></script>
+  <script src="scanner.js?v=1"></script>
+  <script src="queue.js?v=1"></script>
+  <script src="app.js?v=25"></script>
 </body>
 </html>

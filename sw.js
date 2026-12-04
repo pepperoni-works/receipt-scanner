@@ -1,4 +1,4 @@
-const CACHE_NAME = 'receipt-scanner-v5';
+const CACHE_NAME = 'receipt-scanner-v7';
 
 // 手動更新トリガー（クライアント側からpostMessage）
 self.addEventListener('message', (e) => {
@@ -10,6 +10,8 @@ const ASSETS = [
   './style.css',
   './app.js',
   './manifest.json',
+  './scanner.js',
+  './queue.js',
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
   'https://cdn.jsdelivr.net/npm/heic-to@1.4.2/dist/iife/heic-to.js',
   'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'
@@ -37,18 +39,24 @@ self.addEventListener('fetch', (e) => {
   }
   // HTML / app.js / style.css: network-first (常に最新を取得、オフライン時のみキャッシュ)
   const url = e.request.url;
-  if (url.includes('/index.html') || url.endsWith('/') || url.includes('app.js') || url.includes('style.css')) {
+  if (url.includes('/index.html') || url.endsWith('/') || url.includes('app.js') || url.includes('scanner.js') || url.includes('queue.js') || url.includes('style.css')) {
     e.respondWith(
       fetch(e.request).then(res => {
         const clone = res.clone();
         caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
         return res;
-      }).catch(() => caches.match(e.request))
+      }).catch(() => caches.match(e.request).then(r => r || caches.match(e.request, { ignoreSearch: true })))
     );
     return;
   }
-  // その他（CDN libs, icons）: cache-first
+  // その他（CDN libs, icons）: cache-first。取ってきたものは保存（OpenCV約10MBを毎回落とさないため）
   e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request))
+    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
+      if (res && (res.ok || res.type === 'opaque') && e.request.method === 'GET') {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
+      }
+      return res;
+    }))
   );
 });

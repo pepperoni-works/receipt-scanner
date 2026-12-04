@@ -1632,3 +1632,133 @@ body {
 .hidden {
   display: none !important;
 }
+
+/* ===== 設定：アクセストークン ===== */
+.token-row { display: flex; gap: 8px; align-items: center; }
+.token-row input { flex: 1; min-width: 0; }
+.check-item.warn { color: #d97706; }
+
+/* ===== ライブスキャナー ===== */
+body.scanner-open { overflow: hidden; }
+.scanner {
+  position: fixed; inset: 0; z-index: 2000; background: #000;
+  display: flex; flex-direction: column; color: #fff;
+  -webkit-user-select: none; user-select: none;
+}
+.scanner-video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.scanner-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.scan-quad {
+  fill: rgba(96, 165, 250, 0.18); stroke: #60a5fa; stroke-width: 3; stroke-linejoin: round;
+  transition: fill .15s, stroke .15s;
+}
+.scan-quad.live.stable { fill: rgba(74, 222, 128, 0.22); stroke: #4ade80; }
+.scanner-flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+.scanner-flash.on { animation: scanFlash .25s ease-out; }
+@keyframes scanFlash { from { opacity: .7; } to { opacity: 0; } }
+.scanner-top {
+  position: relative; display: flex; align-items: center; justify-content: space-between;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px 12px;
+  background: linear-gradient(rgba(0,0,0,.55), transparent);
+}
+.scanner-status {
+  font-size: .85rem; padding: 6px 12px; border-radius: 999px; background: rgba(0,0,0,.5);
+  max-width: 65%; text-align: center;
+}
+.scanner-bottom {
+  position: relative; margin-top: auto;
+  padding: 12px 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+  background: linear-gradient(transparent, rgba(0,0,0,.65));
+}
+.scanner-mode { display: flex; justify-content: center; gap: 6px; margin-bottom: 14px; }
+.scan-mode-btn {
+  border: 0; border-radius: 999px; padding: 6px 14px; font-size: .8rem;
+  background: rgba(0,0,0,.5); color: #fff;
+}
+.scan-mode-btn.active { background: #fff; color: #111; font-weight: 600; }
+.scanner-controls { display: flex; align-items: center; justify-content: space-between; padding: 0 12px; }
+.scan-round, .scan-round-spacer {
+  width: 52px; height: 52px; border-radius: 50%; flex: none;
+}
+.scan-round {
+  border: 0; background: rgba(255,255,255,.18); color: #fff; font-size: 1.15rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1;
+}
+.scan-done { background: #2563eb; }
+.scan-done small { font-size: .6rem; margin-top: 2px; }
+.scan-done-count { font-weight: 700; font-size: 1rem; }
+.scan-shutter {
+  width: 74px; height: 74px; border-radius: 50%; border: 5px solid #fff;
+  background: rgba(255,255,255,.85); box-shadow: 0 0 0 3px rgba(0,0,0,.25);
+}
+.scan-shutter:active { transform: scale(.94); background: #fff; }
+.scanner-tip { text-align: center; font-size: .72rem; opacity: .8; margin-top: 10px; }
+
+/* ===== 四隅の調整エディタ ===== */
+.scan-editor {
+  position: fixed; inset: 0; z-index: 2100; background: #0b0f19; color: #fff;
+  display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 12px calc(env(safe-area-inset-bottom, 0px) + 12px);
+}
+.scan-editor-stage { position: relative; flex: 1; touch-action: none; overflow: hidden; }
+.scan-editor-canvas { position: absolute; border-radius: 4px; }
+.scan-editor-svg { position: absolute; inset: 0; pointer-events: none; }
+.scan-handle {
+  position: absolute; width: 28px; height: 28px; margin: -14px 0 0 -14px; border-radius: 50%;
+  background: rgba(37, 99, 235, .35); border: 3px solid #60a5fa; pointer-events: none;
+}
+.scan-handle.active { transform: scale(1.35); background: rgba(74, 222, 128, .35); border-color: #4ade80; }
+.scan-hint { text-align: center; font-size: .78rem; opacity: .75; margin: 8px 0; }
+.scan-editor-bar { display: flex; gap: 8px; }
+.scan-btn {
+  flex: 1; border: 0; border-radius: 10px; padding: 13px 8px; font-size: .9rem;
+  background: rgba(255,255,255,.12); color: #fff;
+}
+.scan-btn-primary { background: #2563eb; font-weight: 600; }
+
+/* ===== 保存待ち（まとめ撮り・オフライン） ===== */
+.queue-section {
+  margin-top: 16px; padding: 14px; border-radius: var(--radius);
+  background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.queue-header h2 { font-size: 1rem; display: flex; align-items: center; gap: 8px; margin: 0; }
+.queue-status { font-size: .78rem; color: var(--text-muted); margin: 6px 0 10px; min-height: 1em; }
+.queue-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.queue-item { display: flex; gap: 10px; align-items: center; padding: 8px; border-radius: 10px; background: var(--bg); }
+.queue-thumb { width: 44px; height: 56px; object-fit: cover; border-radius: 6px; background: var(--border); flex: none; }
+.queue-body { flex: 1; min-width: 0; }
+.queue-title { font-size: .88rem; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.queue-amt { font-weight: 700; color: var(--primary); margin-left: 4px; }
+.queue-meta { font-size: .74rem; color: var(--text-muted); margin-top: 2px; }
+.queue-err { font-size: .72rem; color: var(--danger); margin-top: 2px; word-break: break-all; }
+.queue-badge { display: inline-block; padding: 1px 6px; border-radius: 4px; font-size: .68rem; background: var(--border); color: var(--text); }
+.queue-badge.s-ready { background: #fef3c7; color: #92400e; }
+.queue-badge.s-unsent { background: #dbeafe; color: #1e40af; }
+.queue-badge.s-error { background: #fee2e2; color: #991b1b; }
+.queue-badge.s-analyzing, .queue-badge.s-saving { background: #e0e7ff; color: #3730a3; }
+.queue-actions { display: flex; gap: 6px; align-items: center; flex: none; }
+.queue-del { color: var(--text-muted); width: 28px; height: 28px; }
+
+/* ===== 詳しく検索・変更ログ ===== */
+.history-search { margin: 8px 0 4px; font-size: .85rem; }
+.history-search summary { cursor: pointer; color: var(--primary); padding: 4px 0; }
+.history-search-body { display: flex; flex-direction: column; gap: 8px; padding: 8px 0; }
+.history-search-body input { width: 100%; }
+.history-search-body label { font-size: .75rem; color: var(--text-muted); }
+.audit-note { font-size: .75rem; color: var(--text-muted); margin: 4px 0 10px; }
+.audit-item { padding: 10px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); margin-bottom: 8px; font-size: .84rem; }
+.audit-head { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.audit-act { font-size: .7rem; padding: 1px 6px; border-radius: 4px; background: var(--border); }
+.audit-act.a-登録 { background: #dcfce7; color: #166534; }
+.audit-act.a-訂正 { background: #fef3c7; color: #92400e; }
+.audit-act.a-削除 { background: #fee2e2; color: #991b1b; }
+.audit-at { font-size: .7rem; color: var(--text-muted); margin-top: 2px; }
+.audit-diff { font-size: .76rem; margin-top: 3px; }
+.audit-diff s { color: var(--text-muted); }
+.history-search-body input {
+  padding: 8px 10px; border: 1px solid var(--border); border-radius: 8px;
+  font-size: 0.875rem; background: var(--surface); color: var(--text); box-sizing: border-box;
+}
+.history-search-body .form-row { display: flex; gap: 8px; }
+.history-search-body .form-half { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.queue-del { background: transparent !important; color: var(--text-muted) !important; font-size: .95rem; }
+#queueSaveAllBtn:disabled { opacity: .45; }
