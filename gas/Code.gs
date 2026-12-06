@@ -118,7 +118,13 @@ function doPost(e) {
     let driveUrl = '';
     if (data.imageBase64) {
       const fileName = data.date + '_' + (data.store || 'receipt') + '_' + (data.amount || 0);
-      driveUrl = saveImageToDrive(data.imageBase64, data.imageMediaType || 'image/jpeg', fileName);
+      try {
+        driveUrl = saveImageToDrive(data.imageBase64, data.imageMediaType || 'image/jpeg', fileName);
+      } catch (imgErr) {
+        // Driveの権限が無い等で画像保存に失敗しても、記録そのものは残す
+        console.warn('画像の保存に失敗: ' + imgErr.message);
+        driveUrl = '画像保存失敗: ' + imgErr.message;
+      }
     }
 
     const amt = Number(data.amount) || 0;
