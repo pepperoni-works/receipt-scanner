@@ -71,6 +71,32 @@
     return Math.abs(a) / 2;
   }
 
+  // 四角形として妥当か（凸・角度・辺の長さ）。レシートらしくない形を弾く
+  function quadAngle(a, b, c) {
+    const v1x = a.x - b.x, v1y = a.y - b.y, v2x = c.x - b.x, v2y = c.y - b.y;
+    const d = Math.hypot(v1x, v1y) * Math.hypot(v2x, v2y);
+    if (!d) return 0;
+    return Math.acos(Math.max(-1, Math.min(1, (v1x * v2x + v1y * v2y) / d))) * 180 / Math.PI;
+  }
+  function isPlausibleQuad(q, w, h) {
+    const o = orderPoints(q);
+    const minSide = Math.max(w, h) * 0.08;
+    let cross0 = 0;
+    for (let i = 0; i < 4; i++) {
+      const a = o[(i + 3) % 4], b = o[i], c = o[(i + 1) % 4];
+      const ang = quadAngle(a, b, c);
+      if (ang < 55 || ang > 125) return false;          // 鋭すぎ・鈍すぎる角
+      if (dist(b, c) < minSide) return false;            // 短すぎる辺
+      const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (i === 0) cross0 = Math.sign(cr); else if (Math.sign(cr) !== cross0) return false; // 凸でない
+    }
+    // 向かい合う辺の長さが極端に違う（台形がきつすぎる）ものは除外
+    const r1 = dist(o[0], o[1]) / Math.max(1, dist(o[3], o[2]));
+    const r2 = dist(o[0], o[3]) / Math.max(1, dist(o[1], o[2]));
+    if (r1 < 0.6 || r1 > 1.67 || r2 < 0.6 || r2 > 1.67) return false;
+    return true;
+  }
+
   function defaultQuad(w, h, inset = 0.08) {
     return [
       { x: w * inset, y: h * inset }, { x: w * (1 - inset), y: h * inset },
@@ -105,12 +131,12 @@
       const k = M(cv.Mat.ones(3, 3, cv.CV_8U));
       cv.dilate(edges, edges, k, new cv.Point(-1, -1), 2);
       cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, k);
-      maps.push(edges);
       // B: 明るさ（白いレシート vs 暗い背景）を大津の二値化で
       const bin = M(new cv.Mat());
       cv.threshold(blur, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
       cv.morphologyEx(bin, bin, cv.MORPH_OPEN, k);
-      maps.push(bin);
+      maps.push(bin);   // 白いレシート×暗い机はこちらが強い
+      maps.push(edges);
 
       const imgArea = w * h;
       let best = null;
@@ -146,7 +172,13 @@
           c.delete();
           if (!quad) continue;
           const qa = polygonArea(quad);
-          if (!best || qa > best.area) best = { quad, area: qa };
+          if (qa <= 0 || !isPlausibleQuad(quad, w, h)) continue;
+          const fill = Math.min(1, area / qa);               // 輪郭が四角をどれだけ埋めているか
+          if (fill < 0.8) continue;
+          // 画面の端に張り付いた角が多いものは背景の可能性が高いので減点
+          const edgeHits = quad.filter(p => p.x < 3 || p.y < 3 || p.x > w - 4 || p.y > h - 4).length;
+          const score = qa * fill * fill * (edgeHits >= 2 ? 0.3 : 1);
+          if (!best || score > best.score) best = { quad, area: qa, score };
         }
       }
       if (!best) return null;
@@ -376,7 +408,7 @@
 
     let mode = 'single';
     let stream = null, cv = null, timer = null, closed = false, busy = false;
-    let lastQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
+    let lastQuad = null, pendingQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
     const shotCount = () => (opts.batchCount ? opts.batchCount() : 0);
 
     function updateDone() {
@@ -458,7 +490,20 @@
     function loop() {
       if (closed) return;
       if (cv && video.videoWidth && !busy) {
-        const q = detectQuad(cv, video, video.videoWidth, video.videoHeight);
+        const raw = detectQuad(cv, video, video.videoWidth, video.videoHeight);
+        // 1フレームだけ出た変な枠は表示しない：前回と近い時だけ採用し、角はなめらかに追従
+        let q = null;
+        if (raw) {
+          const jump = Math.max(video.videoWidth, video.videoHeight) * 0.06;
+          if (pendingQuad && raw.every((p, i) => dist(p, pendingQuad[i]) < jump)) {
+            q = lastQuad && raw.every((p, i) => dist(p, lastQuad[i]) < jump)
+              ? raw.map((p, i) => ({ x: lastQuad[i].x * 0.5 + p.x * 0.5, y: lastQuad[i].y * 0.5 + p.y * 0.5 }))
+              : raw;
+          }
+          pendingQuad = raw;
+        } else {
+          pendingQuad = null;
+        }
         if (q && lastQuad) {
           const tol = Math.max(video.videoWidth, video.videoHeight) * 0.02;
           const moved = q.some((p, i) => dist(p, lastQuad[i]) > tol);
