@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="レシート">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=12">
+  <link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
   <div class="app">
@@ -43,7 +43,7 @@
         <label>
           Anthropic API Key
           <span class="setting-help">レシート画像のAI解析に使用します</span>
-          <input type="password" id="apiKeyInput" placeholder="sk-ant-...">
+          <input type="text" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="secret-input">
         </label>
         <label>
           スプレッドシートURL
@@ -59,7 +59,7 @@
           アクセストークン
           <span class="setting-help">GASを自分以外が呼べないようにする合言葉。「生成」→下のGASコードに自動で入るので、そのコードで再デプロイ</span>
           <span class="token-row">
-            <input type="password" id="gasTokenInput" placeholder="未設定" autocomplete="off">
+            <input type="text" id="gasTokenInput" placeholder="未設定" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="secret-input">
             <button type="button" class="btn btn-secondary btn-sm" id="genTokenBtn">生成</button>
           </span>
         </label>
@@ -573,6 +573,6 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="scanner.js?v=1"></script>
   <script src="queue.js?v=1"></script>
-  <script src="app.js?v=26"></script>
+  <script src="app.js?v=27"></script>
 </body>
 </html>

@@ -727,7 +727,7 @@ const genTokenBtn = document.getElementById('genTokenBtn');
 if (genTokenBtn) genTokenBtn.addEventListener('click', () => {
   if (gasTokenInput.value && !confirm('今のトークンを作り直しますか？（GAS側も入れ替えが必要です）')) return;
   gasTokenInput.value = generateToken();
-  gasTokenInput.type = 'text';
+  gasTokenInput.classList.add('revealed');
   updateGasCodeDisplay();
   showToast('トークンを生成しました。GASコードをコピーして再デプロイ→「保存して接続チェック」', 'success');
 });
