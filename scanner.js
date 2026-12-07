@@ -10,6 +10,8 @@
 
   const OPENCV_URL = 'https://cdn.jsdelivr.net/npm/@techstark/opencv-js@4.10.0-release.1/dist/opencv.js';
   const DETECT_SIZE = 480;     // 検出用に縮小する長辺(px)
+  const LIVE_SIZE = 360;       // ライブ表示用（速さ優先）
+  const CAPTURE_SIZE = 900;    // 撮影後の切り取り用（精度優先）
   const OUTPUT_MAX = 2400;     // 切り取り後の長辺上限(px)
 
   // ---------- モーション ----------
@@ -180,54 +182,25 @@
   // ---------- 四隅検出 ----------
   // source: canvas / video / image。戻り値は source 座標系の四点（見つからなければ null）
   const detCanvas = document.createElement('canvas');
-  function detectQuad(cv, source, sw, sh) {
+  // size: 検出に使う長辺(px)。ライブは軽く、撮影後は細かく
+  function detectQuad(cv, source, sw, sh, size = DETECT_SIZE) {
     if (!cv) return null;
-    const scale = DETECT_SIZE / Math.max(sw, sh);
+    const scale = size / Math.max(sw, sh);
     const w = Math.max(1, Math.round(sw * scale)), h = Math.max(1, Math.round(sh * scale));
     detCanvas.width = w; detCanvas.height = h;
     const ctx = detCanvas.getContext('2d', { willReadFrequently: true });
     ctx.drawImage(source, 0, 0, w, h);
+    const ks = (base) => { const v = Math.max(3, Math.round(base * size / 480)); return v % 2 ? v : v + 1; };
 
     const mats = [];
     const M = (m) => { mats.push(m); return m; };
     try {
       const src = M(cv.matFromImageData(ctx.getImageData(0, 0, w, h)));
-      const gray = M(new cv.Mat());
-      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
-      const blur = M(new cv.Mat());
-      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
-
-      const maps = [];
-      // W: 「白くて色の薄い所」＝紙。木目の机のように明るくても色味がある背景と区別できる
-      const rgb = M(new cv.Mat()), hsv = M(new cv.Mat()), white = M(new cv.Mat());
-      cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
-      cv.GaussianBlur(rgb, rgb, new cv.Size(5, 5), 0);
-      cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
-      const lo = M(new cv.Mat(h, w, cv.CV_8UC3, new cv.Scalar(0, 0, 140)));
-      const hi = M(new cv.Mat(h, w, cv.CV_8UC3, new cv.Scalar(180, 40, 255)));
-      cv.inRange(hsv, lo, hi, white);
-      const k5 = M(cv.Mat.ones(5, 5, cv.CV_8U));
-      const k15 = M(cv.Mat.ones(15, 15, cv.CV_8U));
-      cv.morphologyEx(white, white, cv.MORPH_CLOSE, k15);  // 印字や黒帯で穴・切れ目ができるのを埋める
-      const k9 = M(cv.Mat.ones(9, 9, cv.CV_8U));
-      cv.morphologyEx(white, white, cv.MORPH_OPEN, k9);    // 隣の白い物（カップ等）との細いつながりを切る
-      maps.push(white);
-      // A: エッジ（Canny）→ 太らせて閉じる
-      const edges = M(new cv.Mat());
-      cv.Canny(blur, edges, 40, 120);
-      const k = M(cv.Mat.ones(3, 3, cv.CV_8U));
-      cv.dilate(edges, edges, k, new cv.Point(-1, -1), 2);
-      cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, k);
-      // B: 明るさ（白いレシート vs 暗い背景）を大津の二値化で
-      const bin = M(new cv.Mat());
-      cv.threshold(blur, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
-      cv.morphologyEx(bin, bin, cv.MORPH_OPEN, k);
-      maps.push(bin);   // 白いレシート×暗い机はこちらが強い
-      maps.push(edges);
-
       const imgArea = w * h;
-      let best = null;
-      for (const map of maps) {
+
+      // 1つの二値画像から、レシートらしい四角形を探す
+      const evalMap = (map) => {
+        let best = null;
         const contours = M(new cv.MatVector());
         const hier = M(new cv.Mat());
         cv.findContours(map, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE);
@@ -235,7 +208,6 @@
           const c = contours.get(i);
           const area = cv.contourArea(c);
           if (area < imgArea * 0.05 || area > imgArea * 0.85) { c.delete(); continue; }
-          const peri = cv.arcLength(c, true);
           let quad = null;
           // 凸包にしてから四角形に近似（端に小さな出っ張りがあっても4点に落とせる）
           const hull = new cv.Mat();
@@ -257,10 +229,7 @@
             // 角が丸い・折れているレシートは外接矩形で近似（充填率が高い時だけ）
             const rr = cv.minAreaRect(c);
             const rArea = rr.size.width * rr.size.height;
-            if (rArea > 0 && area / rArea > 0.82) {
-              const pts = cv.RotatedRect.points(rr);
-              quad = pts.map(p => ({ x: p.x, y: p.y }));
-            }
+            if (rArea > 0 && area / rArea > 0.82) quad = cv.RotatedRect.points(rr).map(p => ({ x: p.x, y: p.y }));
           }
           if (quad) {
             const pts = [];
@@ -274,25 +243,60 @@
           if (qa <= 0 || !isPlausibleQuad(quad, w, h)) continue;
           const fill = Math.min(1, area / qa);               // 輪郭が四角をどれだけ埋めているか
           if (fill < 0.8) continue;
-          // 画面の端に張り付いた角が多いものは背景の可能性が高いので減点
           const mg = Math.max(w, h) * 0.03;
           const edgeHits = quad.filter(p => p.x < mg || p.y < mg || p.x > w - mg || p.y > h - mg).length;
           if (edgeHits >= 3 || qa > imgArea * 0.85) continue;   // 画面ほぼ全体＝机や背景
           const score = qa * fill * fill * (edgeHits >= 2 ? 0.3 : 1);
-          if (!best || score > best.score) best = { quad, area: qa, score };
+          if (!best || score > best.score) best = { quad, score, fill };
         }
-      }
-      if (!best) return null;
-      const inv = 1 / scale;
-      return orderPoints(best.quad.map(p => ({
-        x: Math.min(sw, Math.max(0, p.x * inv)),
-        y: Math.min(sh, Math.max(0, p.y * inv))
-      })));
+        return best;
+      };
+
+      // W: 「白くて色の薄い所」＝紙。木目のように明るくても色味がある背景と区別できる
+      const rgb = M(new cv.Mat()), hsv = M(new cv.Mat()), white = M(new cv.Mat());
+      cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+      cv.GaussianBlur(rgb, rgb, new cv.Size(5, 5), 0);
+      cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+      const lo = M(new cv.Mat(h, w, cv.CV_8UC3, new cv.Scalar(0, 0, 140)));
+      const hi = M(new cv.Mat(h, w, cv.CV_8UC3, new cv.Scalar(180, 40, 255)));
+      cv.inRange(hsv, lo, hi, white);
+      cv.morphologyEx(white, white, cv.MORPH_CLOSE, M(cv.Mat.ones(ks(15), ks(15), cv.CV_8U)));  // 印字や黒帯の穴を埋める
+      cv.morphologyEx(white, white, cv.MORPH_OPEN, M(cv.Mat.ones(ks(9), ks(9), cv.CV_8U)));     // 隣の白い物との細いつながりを切る
+      let best = evalMap(white);
+      if (best && best.fill > 0.9) return finish(best);     // はっきり取れたら他は計算しない（速さ優先）
+
+      // B: 明るさ（白いレシート×暗い机）を大津の二値化で
+      const gray = M(new cv.Mat()), blur = M(new cv.Mat()), bin = M(new cv.Mat());
+      cv.cvtColor(src, gray, cv.COLOR_RGBA2GRAY);
+      cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
+      const k3 = M(cv.Mat.ones(3, 3, cv.CV_8U));
+      cv.threshold(blur, bin, 0, 255, cv.THRESH_BINARY + cv.THRESH_OTSU);
+      cv.morphologyEx(bin, bin, cv.MORPH_OPEN, k3);
+      const b2 = evalMap(bin);
+      if (b2 && (!best || b2.score > best.score)) best = b2;
+      if (best && best.fill > 0.9) return finish(best);
+
+      // A: エッジ（Canny）→ 太らせて閉じる
+      const edges = M(new cv.Mat());
+      cv.Canny(blur, edges, 40, 120);
+      cv.dilate(edges, edges, k3, new cv.Point(-1, -1), 2);
+      cv.morphologyEx(edges, edges, cv.MORPH_CLOSE, k3);
+      const b3 = evalMap(edges);
+      if (b3 && (!best || b3.score > best.score)) best = b3;
+      return best ? finish(best) : null;
     } catch (err) {
       console.warn('四隅検出エラー', err);
       return null;
     } finally {
       mats.forEach(m => { try { m.delete(); } catch (_) {} });
+    }
+
+    function finish(best) {
+      const inv = 1 / scale;
+      return orderPoints(best.quad.map(p => ({
+        x: Math.min(sw, Math.max(0, p.x * inv)),
+        y: Math.min(sh, Math.max(0, p.y * inv))
+      })));
     }
   }
 
@@ -458,7 +462,7 @@
   async function cropImageFile(file) {
     const canvas = await loadImageToCanvas(file);
     const cv = await loadOpenCV(20000);
-    const quad = detectQuad(cv, canvas, canvas.width, canvas.height);
+    const quad = detectQuad(cv, canvas, canvas.width, canvas.height, CAPTURE_SIZE);
     const blob = quad ? await warpToBlob(cv, canvas, quad) : await openCropEditor(canvas, null, cv);
     return blob ? blobToFile(blob, file.name.replace(/\.[^.]+$/, '') + '_crop.jpg') : null;
   }
@@ -517,7 +521,7 @@
 
     let mode = 'single';
     let stream = null, cv = null, timer = null, closed = false, busy = false;
-    let raf = 0, targetQuad = null, shownQuad = null, targetStable = false, lastQuad = null, pendingQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
+    let lastCost = 0, raf = 0, targetQuad = null, shownQuad = null, targetStable = false, lastQuad = null, pendingQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
     const shotCount = () => (opts.batchCount ? opts.batchCount() : 0);
 
     function updateDone() {
@@ -631,7 +635,9 @@
     function loop() {
       if (closed) return;
       if (cv && video.videoWidth && !busy) {
-        const raw = detectQuad(cv, video, video.videoWidth, video.videoHeight);
+        const t0 = performance.now();
+        const raw = detectQuad(cv, video, video.videoWidth, video.videoHeight, LIVE_SIZE);
+        lastCost = performance.now() - t0;
         // 1フレームだけ出た変な枠は表示しない：前回と近い時だけ採用し、角はなめらかに追従
         let q = null;
         if (raw) {
@@ -646,7 +652,7 @@
           pendingQuad = null;
         }
         if (q && lastQuad) {
-          const tol = Math.max(video.videoWidth, video.videoHeight) * 0.02;
+          const tol = Math.max(video.videoWidth, video.videoHeight) * 0.03;
           const moved = q.some((p, i) => dist(p, lastQuad[i]) > tol);
           stableFrames = moved ? 0 : stableFrames + 1;
         } else {
@@ -672,7 +678,7 @@
           shoot(true);
         }
       }
-      timer = setTimeout(loop, 160);
+      timer = setTimeout(loop, Math.max(30, 90 - lastCost));   // 検出が速い端末ほど高頻度で回す
     }
     loop();
 
@@ -715,7 +721,7 @@
       flash.classList.remove('on'); void flash.offsetWidth; flash.classList.add('on');
       try {
         const frame = grabFrame();
-        const q = (cv && detectQuad(cv, frame, frame.width, frame.height)) || lastQuad;
+        const q = (cv && detectQuad(cv, frame, frame.width, frame.height, CAPTURE_SIZE)) || lastQuad;
         if (mode === 'batch') {
           needsReset = true; lastShotQuad = q || lastQuad; // 手動で撮った時も同じ位置での自動連写を防ぐ
           const blob = q ? await warpToBlob(cv, frame, q) : await canvasToBlob(frame);
