@@ -357,3 +357,84 @@ function handleLoadSettings() {
   try { settings = JSON.parse(json); } catch (e) {}
   return ContentService.createTextOutput(JSON.stringify({ success: true, settings: settings })).setMimeType(ContentService.MimeType.JSON);
 }
+
+// =====================================================================
+// 電子取引データの自動保存（メールで届いた領収書の原本を保存）
+// 使い方：
+//  1) Gmailで「経費」ラベルを作り、領収書メールに自動で付くフィルタを設定する
+//  2) GASエディタで setupMailArchiveTrigger を一度だけ手動実行する（1時間ごとに自動実行）
+// 保存先：Drive「電子取引/YYYY/」 ファイル名：受信日_送信元_件名
+// =====================================================================
+const MAIL_LABEL = '経費';
+const MAIL_DONE_LABEL = '経費/取込済';
+const EDATA_ROOT = '電子取引';
+const EDATA_SHEET_NAME = '電子取引';
+
+function getOrCreateChild(parent, name) {
+  const it = parent.getFoldersByName(name);
+  return it.hasNext() ? it.next() : parent.createFolder(name);
+}
+
+function getEdataSheet() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let s = ss.getSheetByName(EDATA_SHEET_NAME);
+  if (!s) {
+    s = ss.insertSheet(EDATA_SHEET_NAME);
+    s.appendRow(['受付ID', '受信日時', '送信元', '件名', '保存形式', 'ファイル名', 'ファイルURL', 'GmailメッセージID', '取込日時']);
+    s.getRange(1, 1, 1, 9).setFontWeight('bold');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+function safeName(s, max) {
+  return String(s || '').replace(/[\/\\:*?"<>|\r\n\t]/g, '_').replace(/\s+/g, ' ').trim().substring(0, max || 60);
+}
+
+function archiveExpenseMails() {
+  const label = GmailApp.getUserLabelByName(MAIL_LABEL);
+  if (!label) { Logger.log('ラベル「' + MAIL_LABEL + '」がありません'); return; }
+  const done = GmailApp.getUserLabelByName(MAIL_DONE_LABEL) || GmailApp.createLabel(MAIL_DONE_LABEL);
+  const threads = GmailApp.search('label:' + MAIL_LABEL + ' -label:' + MAIL_DONE_LABEL.replace('/', '-'), 0, 30);
+  const sheet = getEdataSheet();
+  const root = getOrCreateChild(DriveApp.getRootFolder(), EDATA_ROOT);
+  const tz = Session.getScriptTimeZone() || 'Asia/Tokyo';
+
+  threads.forEach(t => {
+    t.getMessages().forEach(m => {
+      const id = m.getId();
+      const d = m.getDate();
+      const folder = getOrCreateChild(root, Utilities.formatDate(d, tz, 'yyyy'));
+      const base = Utilities.formatDate(d, tz, 'yyyyMMdd') + '_' + safeName(m.getFrom().replace(/<.*>/, ''), 30) + '_' + safeName(m.getSubject(), 50);
+      const pdfs = m.getAttachments({ includeInlineImages: false }).filter(a =>
+        a.getContentType() === 'application/pdf' || /\.pdf$/i.test(a.getName()));
+      const saved = [];
+      if (pdfs.length) {
+        pdfs.forEach((a, i) => {
+          const name = base + (pdfs.length > 1 ? '_' + (i + 1) : '') + '.pdf';
+          saved.push({ type: '添付PDF', file: folder.createFile(a.copyBlob().setName(name)) });
+        });
+      } else {
+        // 添付がない場合はメール本体（HTML）をPDF化して保存
+        const html = '<html><head><meta charset="utf-8"></head><body>' +
+          '<p>From: ' + m.getFrom() + '<br>To: ' + m.getTo() + '<br>Date: ' + d.toString() + '<br>Subject: ' + m.getSubject() + '</p><hr>' +
+          m.getBody() + '</body></html>';
+        const pdf = Utilities.newBlob(html, 'text/html', base + '.html').getAs('application/pdf').setName(base + '.pdf');
+        saved.push({ type: 'メール本文PDF', file: folder.createFile(pdf) });
+      }
+      saved.forEach(s => {
+        const rid = 'E-' + Utilities.formatDate(d, tz, 'yyyyMMdd') + '-' + id.slice(-6);
+        sheet.appendRow([rid, Utilities.formatDate(d, tz, 'yyyy/MM/dd HH:mm'), m.getFrom(), m.getSubject(),
+          s.type, s.file.getName(), s.file.getUrl(), id, new Date().toLocaleString('ja-JP')]);
+      });
+    });
+    t.addLabel(done);
+  });
+}
+
+function setupMailArchiveTrigger() {
+  ScriptApp.getProjectTriggers().filter(tr => tr.getHandlerFunction() === 'archiveExpenseMails')
+    .forEach(tr => ScriptApp.deleteTrigger(tr));
+  ScriptApp.newTrigger('archiveExpenseMails').timeBased().everyHours(1).create();
+  Logger.log('1時間ごとの自動取り込みを設定しました');
+}
