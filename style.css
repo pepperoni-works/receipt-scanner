@@ -1851,3 +1851,9 @@ body.scanner-open { overflow: hidden; }
 .start-lights.loading i:nth-child(4) { animation-delay: .36s; }
 .start-lights.loading i:nth-child(5) { animation-delay: .48s; }
 @keyframes lampIdle { 0%, 100% { background: #1d0909; } 50% { background: #5a3a00; box-shadow: 0 0 6px rgba(255,170,0,.5); } }
+/* 4灯・大きめ */
+.start-lights { gap: 10px; padding: 10px 14px; border-radius: 16px; }
+.start-lights i { width: 24px; height: 24px; }
+.start-lights i.on { box-shadow: 0 0 14px rgba(255, 30, 0, .9), inset 0 -1px 2px rgba(0,0,0,.4); }
+.start-lights.go i { box-shadow: 0 0 16px rgba(0, 230, 100, .95), inset 0 -1px 2px rgba(0,0,0,.35); }
+.start-lights.loading i:nth-child(5) { display: none; }

@@ -486,7 +486,7 @@
       <div class="scanner-top">
         <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
         <div class="scanner-center">
-          <div class="start-lights" role="status" aria-live="polite" aria-label="Hold"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="start-lights" role="status" aria-live="polite" aria-label="Hold"><i></i><i></i><i></i><i></i></div>
           <span class="scanner-status">カメラを起動中…</span>
         </div>
         <span class="scan-round-spacer"></span>
@@ -519,7 +519,7 @@
     const lightsEl = root.querySelector('.start-lights');
     const lamps = [...lightsEl.querySelectorAll('i')];
     let lastLit = -1, lastGo = null;
-    // スタートシグナル：枠が落ち着くほどレッドが1つずつ点き、5つ揃ったらグリーンで撮影OK
+    // スタートシグナル：枠が落ち着くほどレッドが1つずつ点き、4つ揃ったらグリーンで撮影OK
     function setLights(lit, go) {
       if (lit === lastLit && go === lastGo) return;
       lamps.forEach((l, i) => l.classList.toggle('on', i < lit));
@@ -683,16 +683,16 @@
           if (q.some((p, i) => dist(p, lastShotQuad[i]) > far)) needsReset = false;
         }
         lastQuad = q;
-        const stable = stableFrames >= 4;            // ランプ5つ点灯 = 安定
+        const stable = stableFrames >= 3;            // ランプ4つ点灯 = 安定
         drawQuad(q, stable);
         if (cv) {
           const waitNext = mode === 'batch' && needsReset;
           const ok = !!q && stable && !waitNext;
-          setLights(q && !waitNext ? Math.min(5, stableFrames + 1) : 0, ok);
+          setLights(q && !waitNext ? Math.min(4, stableFrames + 1) : 0, ok);
           if (status.textContent) status.textContent = '';
           lightsEl.classList.remove('loading');
         }
-        if (mode === 'batch' && stable && !needsReset && stableFrames >= 5) {
+        if (mode === 'batch' && stable && !needsReset && stableFrames >= 4) {
           needsReset = true;
           lastShotQuad = q;
           shoot(true);
