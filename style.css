@@ -1822,3 +1822,32 @@ body.scanner-open { overflow: hidden; }
 .scan-brackets path { stroke-width: 7; }
 .scanner-status { font-weight: 600; letter-spacing: .02em; min-width: 72px; }
 .scanner-status.ok { background: #16a34a; }
+
+/* ===== スタートシグナル（Hold → OK） ===== */
+.scanner-center { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.scanner-status:empty { display: none; }
+.start-lights {
+  display: flex; gap: 7px; padding: 8px 12px; border-radius: 12px;
+  background: linear-gradient(#17191d, #0c0d10);
+  box-shadow: inset 0 1px 0 rgba(255,255,255,.08), 0 4px 14px rgba(0,0,0,.5);
+}
+.start-lights i {
+  width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #3a1414, #1d0909 70%);
+  box-shadow: inset 0 1px 2px rgba(0,0,0,.8);
+  transition: background .12s ease, box-shadow .12s ease;
+}
+.start-lights i.on {
+  background: radial-gradient(circle at 35% 30%, #ff8a80, #e10600 55%, #8a0400);
+  box-shadow: 0 0 10px rgba(255, 30, 0, .85), inset 0 -1px 2px rgba(0,0,0,.4);
+}
+.start-lights.go i {
+  background: radial-gradient(circle at 35% 30%, #b9f6ca, #00c853 55%, #006b2c);
+  box-shadow: 0 0 12px rgba(0, 230, 100, .9), inset 0 -1px 2px rgba(0,0,0,.35);
+}
+.start-lights.loading i { animation: lampIdle 1.2s ease-in-out infinite; }
+.start-lights.loading i:nth-child(2) { animation-delay: .12s; }
+.start-lights.loading i:nth-child(3) { animation-delay: .24s; }
+.start-lights.loading i:nth-child(4) { animation-delay: .36s; }
+.start-lights.loading i:nth-child(5) { animation-delay: .48s; }
+@keyframes lampIdle { 0%, 100% { background: #1d0909; } 50% { background: #5a3a00; box-shadow: 0 0 6px rgba(255,170,0,.5); } }

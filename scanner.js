@@ -485,7 +485,10 @@
       <div class="scanner-flash"></div>
       <div class="scanner-top">
         <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
-        <span class="scanner-status">カメラを起動中…</span>
+        <div class="scanner-center">
+          <div class="start-lights" role="status" aria-live="polite" aria-label="Hold"><i></i><i></i><i></i><i></i><i></i></div>
+          <span class="scanner-status">カメラを起動中…</span>
+        </div>
         <span class="scan-round-spacer"></span>
       </div>
       <div class="scanner-bottom">
@@ -513,6 +516,20 @@
     const hole = root.querySelector('.scan-hole');
     const bracketGroup = root.querySelector('.scan-brackets');
     const status = root.querySelector('.scanner-status');
+    const lightsEl = root.querySelector('.start-lights');
+    const lamps = [...lightsEl.querySelectorAll('i')];
+    let lastLit = -1, lastGo = null;
+    // スタートシグナル：枠が落ち着くほどレッドが1つずつ点き、5つ揃ったらグリーンで撮影OK
+    function setLights(lit, go) {
+      if (lit === lastLit && go === lastGo) return;
+      lamps.forEach((l, i) => l.classList.toggle('on', i < lit));
+      lightsEl.classList.toggle('go', go);
+      lightsEl.setAttribute('aria-label', go ? 'OK' : 'Hold');
+      if (go && !lastGo && lightsEl.animate && !reduceMotion()) {
+        lightsEl.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 300, easing: EASE_OUT });
+      }
+      lastLit = lit; lastGo = go;
+    }
     const flash = root.querySelector('.scanner-flash');
     const doneBtn = root.querySelector('[data-act="done"]');
     const doneSpacer = root.querySelector('.scan-done-spacer');
@@ -580,13 +597,14 @@
     await video.play().catch(() => {});
     video.style.transition = reduceMotion() ? 'none' : 'opacity .45s ease';
     requestAnimationFrame(() => { video.style.opacity = '1'; });
-    status.textContent = 'Hold…';
+    status.textContent = '';
+    root.classList.add('lights-mode');
 
     loadOpenCV().then((c) => {
       cv = c;
-      if (!c && !closed) status.textContent = '自動検出を使えません（手動で四隅を合わせます）';
+      if (!c && !closed) { lightsEl.classList.remove('loading'); status.textContent = '自動検出を使えません（手動で四隅を合わせます）'; }
     });
-    if (!cv) status.textContent = 'Loading…';
+    if (!cv) { status.textContent = ''; lightsEl.classList.add('loading'); }
 
     // 映像座標 → 画面座標（object-fit: cover）
     function videoToScreen(p) {
@@ -665,12 +683,14 @@
           if (q.some((p, i) => dist(p, lastShotQuad[i]) > far)) needsReset = false;
         }
         lastQuad = q;
-        const stable = stableFrames >= 3;
+        const stable = stableFrames >= 4;            // ランプ5つ点灯 = 安定
         drawQuad(q, stable);
         if (cv) {
-          const ok = !!q && stable && !(mode === 'batch' && needsReset);
-          status.textContent = ok ? 'OK' : 'Hold…';
-          status.classList.toggle('ok', ok);
+          const waitNext = mode === 'batch' && needsReset;
+          const ok = !!q && stable && !waitNext;
+          setLights(q && !waitNext ? Math.min(5, stableFrames + 1) : 0, ok);
+          if (status.textContent) status.textContent = '';
+          lightsEl.classList.remove('loading');
         }
         if (mode === 'batch' && stable && !needsReset && stableFrames >= 5) {
           needsReset = true;
