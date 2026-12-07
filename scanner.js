@@ -85,7 +85,7 @@
     for (let i = 0; i < 4; i++) {
       const a = o[(i + 3) % 4], b = o[i], c = o[(i + 1) % 4];
       const ang = quadAngle(a, b, c);
-      if (ang < 55 || ang > 125) return false;          // 鋭すぎ・鈍すぎる角
+      if (ang < 40 || ang > 140) return false;          // 鋭すぎ・鈍すぎる角
       if (dist(b, c) < minSide) return false;            // 短すぎる辺
       const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
       if (i === 0) cross0 = Math.sign(cr); else if (Math.sign(cr) !== cross0) return false; // 凸でない
@@ -93,7 +93,7 @@
     // 向かい合う辺の長さが極端に違う（台形がきつすぎる）ものは除外
     const r1 = dist(o[0], o[1]) / Math.max(1, dist(o[3], o[2]));
     const r2 = dist(o[0], o[3]) / Math.max(1, dist(o[1], o[2]));
-    if (r1 < 0.6 || r1 > 1.67 || r2 < 0.6 || r2 > 1.67) return false;
+    if (r1 < 0.3 || r1 > 3.3 || r2 < 0.3 || r2 > 3.3) return false;
     return true;
   }
 
@@ -125,6 +125,20 @@
       cv.GaussianBlur(gray, blur, new cv.Size(5, 5), 0);
 
       const maps = [];
+      // W: 「白くて色の薄い所」＝紙。木目の机のように明るくても色味がある背景と区別できる
+      const rgb = M(new cv.Mat()), hsv = M(new cv.Mat()), white = M(new cv.Mat());
+      cv.cvtColor(src, rgb, cv.COLOR_RGBA2RGB);
+      cv.GaussianBlur(rgb, rgb, new cv.Size(5, 5), 0);
+      cv.cvtColor(rgb, hsv, cv.COLOR_RGB2HSV);
+      const lo = M(new cv.Mat(h, w, cv.CV_8UC3, new cv.Scalar(0, 0, 140)));
+      const hi = M(new cv.Mat(h, w, cv.CV_8UC3, new cv.Scalar(180, 40, 255)));
+      cv.inRange(hsv, lo, hi, white);
+      const k5 = M(cv.Mat.ones(5, 5, cv.CV_8U));
+      const k15 = M(cv.Mat.ones(15, 15, cv.CV_8U));
+      cv.morphologyEx(white, white, cv.MORPH_CLOSE, k15);  // 印字や黒帯で穴・切れ目ができるのを埋める
+      const k9 = M(cv.Mat.ones(9, 9, cv.CV_8U));
+      cv.morphologyEx(white, white, cv.MORPH_OPEN, k9);    // 隣の白い物（カップ等）との細いつながりを切る
+      maps.push(white);
       // A: エッジ（Canny）→ 太らせて閉じる
       const edges = M(new cv.Mat());
       cv.Canny(blur, edges, 40, 120);
@@ -147,19 +161,25 @@
         for (let i = 0; i < contours.size(); i++) {
           const c = contours.get(i);
           const area = cv.contourArea(c);
-          if (area < imgArea * 0.06 || area > imgArea * 0.97) { c.delete(); continue; }
+          if (area < imgArea * 0.05 || area > imgArea * 0.85) { c.delete(); continue; }
           const peri = cv.arcLength(c, true);
           let quad = null;
-          for (const eps of [0.02, 0.03, 0.04, 0.06]) {
+          // 凸包にしてから四角形に近似（端に小さな出っ張りがあっても4点に落とせる）
+          const hull = new cv.Mat();
+          cv.convexHull(c, hull, false, true);
+          const hperi = cv.arcLength(hull, true);
+          for (const eps of [0.02, 0.03, 0.04, 0.05, 0.07, 0.09]) {
             const approx = new cv.Mat();
-            cv.approxPolyDP(c, approx, eps * peri, true);
+            cv.approxPolyDP(hull, approx, eps * hperi, true);
             if (approx.rows === 4 && cv.isContourConvex(approx)) {
               quad = [];
               for (let j = 0; j < 4; j++) quad.push({ x: approx.data32S[j * 2], y: approx.data32S[j * 2 + 1] });
             }
+            const n = approx.rows;
             approx.delete();
-            if (quad) break;
+            if (quad || n < 4) break;
           }
+          hull.delete();
           if (!quad) {
             // 角が丸い・折れているレシートは外接矩形で近似（充填率が高い時だけ）
             const rr = cv.minAreaRect(c);
@@ -176,7 +196,9 @@
           const fill = Math.min(1, area / qa);               // 輪郭が四角をどれだけ埋めているか
           if (fill < 0.8) continue;
           // 画面の端に張り付いた角が多いものは背景の可能性が高いので減点
-          const edgeHits = quad.filter(p => p.x < 3 || p.y < 3 || p.x > w - 4 || p.y > h - 4).length;
+          const mg = Math.max(w, h) * 0.03;
+          const edgeHits = quad.filter(p => p.x < mg || p.y < mg || p.x > w - mg || p.y > h - mg).length;
+          if (edgeHits >= 3 || qa > imgArea * 0.85) continue;   // 画面ほぼ全体＝机や背景
           const score = qa * fill * fill * (edgeHits >= 2 ? 0.3 : 1);
           if (!best || score > best.score) best = { quad, area: qa, score };
         }
