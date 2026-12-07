@@ -459,7 +459,7 @@
     const canvas = await loadImageToCanvas(file);
     const cv = await loadOpenCV(20000);
     const quad = detectQuad(cv, canvas, canvas.width, canvas.height);
-    const blob = await openCropEditor(canvas, quad, cv);
+    const blob = quad ? await warpToBlob(cv, canvas, quad) : await openCropEditor(canvas, null, cv);
     return blob ? blobToFile(blob, file.name.replace(/\.[^.]+$/, '') + '_crop.jpg') : null;
   }
 
@@ -477,7 +477,7 @@
     root.className = 'scanner';
     root.innerHTML = `
       <video class="scanner-video" playsinline muted autoplay></video>
-      <svg class="scanner-svg"><polygon class="scan-quad live"></polygon><g class="scan-brackets"><path/><path/><path/><path/></g></svg>
+      <svg class="scanner-svg"><defs><mask id="scanHole"><rect width="100%" height="100%" fill="#fff"/><polygon class="scan-hole" fill="#000"/></mask></defs><rect class="scan-dim" width="100%" height="100%" mask="url(#scanHole)"/><polygon class="scan-quad live"></polygon><g class="scan-brackets"><path/><path/><path/><path/></g></svg>
       <div class="scanner-flash"></div>
       <div class="scanner-top">
         <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
@@ -506,6 +506,7 @@
     const svg = root.querySelector('svg');
     const poly = root.querySelector('.scan-quad');
     const brackets = [...root.querySelectorAll('.scan-brackets path')];
+    const hole = root.querySelector('.scan-hole');
     const bracketGroup = root.querySelector('.scan-brackets');
     const status = root.querySelector('.scanner-status');
     const flash = root.querySelector('.scanner-flash');
@@ -575,13 +576,13 @@
     await video.play().catch(() => {});
     video.style.transition = reduceMotion() ? 'none' : 'opacity .45s ease';
     requestAnimationFrame(() => { video.style.opacity = '1'; });
-    status.textContent = 'レシートを枠に収めてください';
+    status.textContent = 'Hold…';
 
     loadOpenCV().then((c) => {
       cv = c;
       if (!c && !closed) status.textContent = '自動検出を使えません（手動で四隅を合わせます）';
     });
-    if (!cv) status.textContent = '検出エンジンを準備中…（初回のみ）';
+    if (!cv) status.textContent = 'Loading…';
 
     // 映像座標 → 画面座標（object-fit: cover）
     function videoToScreen(p) {
@@ -606,13 +607,15 @@
       if (targetQuad) {
         const k = reduceMotion() ? 1 : 0.28;
         shownQuad = shownQuad ? shownQuad.map((p, i) => ({ x: p.x + (targetQuad[i].x - p.x) * k, y: p.y + (targetQuad[i].y - p.y) * k })) : targetQuad.map(p => ({ ...p }));
-        poly.setAttribute('points', shownQuad.map(p => `${p.x},${p.y}`).join(' '));
+        const ptsStr = shownQuad.map(p => `${p.x},${p.y}`).join(' ');
+        poly.setAttribute('points', ptsStr);
+        hole.setAttribute('points', ptsStr);
         bracketPaths(shownQuad).forEach((d, i) => brackets[i].setAttribute('d', d));
         svg.classList.add('has-quad');
         svg.classList.toggle('stable', targetStable);
         if (targetStable && !wasStable && bracketGroup.animate && !reduceMotion()) {
           // 枠がロックした瞬間に小さくスナップ
-          bracketGroup.animate([{ strokeWidth: 7 }, { strokeWidth: 4 }], { duration: 260, easing: EASE_OUT });
+          bracketGroup.animate([{ strokeWidth: 11 }, { strokeWidth: 7 }], { duration: 260, easing: EASE_OUT });
           if (navigator.vibrate) navigator.vibrate(8);
         }
         wasStable = targetStable;
@@ -658,8 +661,11 @@
         lastQuad = q;
         const stable = stableFrames >= 3;
         drawQuad(q, stable);
-        if (mode === 'batch' && needsReset && shotCount() > 0) status.textContent = `${shotCount()}枚撮影済み。次のレシートへ`;
-        else if (cv) status.textContent = q ? (stable ? (mode === 'batch' ? 'そのまま…' : 'このまま撮影できます') : '検出中…') : 'レシートを枠に収めてください';
+        if (cv) {
+          const ok = !!q && stable && !(mode === 'batch' && needsReset);
+          status.textContent = ok ? 'OK' : 'Hold…';
+          status.classList.toggle('ok', ok);
+        }
         if (mode === 'batch' && stable && !needsReset && stableFrames >= 5) {
           needsReset = true;
           lastShotQuad = q;
@@ -718,10 +724,11 @@
           updateDone();
           if (doneBtn.animate && !reduceMotion()) doneBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 360, delay: 380, easing: EASE_OUT });
           if (navigator.vibrate) navigator.vibrate(30);
-          status.textContent = `${shotCount()}枚撮影済み${auto ? '（自動）' : ''}`;
+
         } else {
           video.pause();
-          const blob = await openCropEditor(frame, q, cv);
+          // 四隅が取れていればそのまま切り取り。取れなかった時だけ手で合わせる画面を出す
+          const blob = q ? await warpToBlob(cv, frame, q) : await openCropEditor(frame, null, cv);
           if (blob) {
             close();
             opts.onCapture && opts.onCapture(blobToFile(blob));

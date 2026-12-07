@@ -1812,3 +1812,13 @@ body.scanner-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
+
+/* 枠を見やすく：外側を暗くして、輪郭とカギ括弧を太く */
+.scan-dim { fill: rgba(0, 0, 0, 0); transition: fill .3s ease; }
+.scanner-svg.has-quad .scan-dim { fill: rgba(0, 0, 0, .45); }
+.scanner-svg .scan-quad.live { stroke-width: 3; }
+.scanner-svg.has-quad .scan-quad.live { stroke: rgba(255, 255, 255, .85); }
+.scanner-svg.stable .scan-quad.live { fill: rgba(74, 222, 128, .12); stroke: #4ade80; }
+.scan-brackets path { stroke-width: 7; }
+.scanner-status { font-weight: 600; letter-spacing: .02em; min-width: 72px; }
+.scanner-status.ok { background: #16a34a; }
