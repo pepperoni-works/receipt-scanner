@@ -124,6 +124,52 @@
     return true;
   }
 
+  // 近似で角を内側に削ってしまうのを補正：輪郭の点を4辺に振り分けて直線を当て、交点を新しい角にする
+  function fitLineTLS(pts) {
+    const n = pts.length;
+    let mx = 0, my = 0;
+    for (const p of pts) { mx += p.x; my += p.y; }
+    mx /= n; my /= n;
+    let sxx = 0, syy = 0, sxy = 0;
+    for (const p of pts) { const dx = p.x - mx, dy = p.y - my; sxx += dx * dx; syy += dy * dy; sxy += dx * dy; }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy);
+    return { x: mx, y: my, dx: Math.cos(ang), dy: Math.sin(ang) };
+  }
+  function intersect(l1, l2) {
+    const den = l1.dx * l2.dy - l1.dy * l2.dx;
+    if (Math.abs(den) < 1e-6) return null;
+    const t = ((l2.x - l1.x) * l2.dy - (l2.y - l1.y) * l2.dx) / den;
+    return { x: l1.x + l1.dx * t, y: l1.y + l1.dy * t };
+  }
+  function refineQuad(quad, pts, w, h) {
+    const q = orderPoints(quad);
+    const buckets = [[], [], [], []];
+    const tol = Math.max(w, h) * 0.05;
+    for (const p of pts) {
+      let bi = -1, bd = tol;
+      for (let i = 0; i < 4; i++) {
+        const a = q[i], b = q[(i + 1) % 4];
+        const L = dist(a, b) || 1;
+        const t = ((p.x - a.x) * (b.x - a.x) + (p.y - a.y) * (b.y - a.y)) / (L * L);
+        if (t < 0.12 || t > 0.88) continue;               // 角の丸み・折れは使わない
+        const d = Math.abs((b.x - a.x) * (a.y - p.y) - (a.x - p.x) * (b.y - a.y)) / L;
+        if (d < bd) { bd = d; bi = i; }
+      }
+      if (bi >= 0) buckets[bi].push(p);
+    }
+    if (buckets.some(b => b.length < 6)) return quad;
+    const lines = buckets.map(fitLineTLS);
+    const out = [];
+    for (let i = 0; i < 4; i++) {
+      const c = intersect(lines[(i + 3) % 4], lines[i]);
+      if (!c) return quad;
+      out.push({ x: Math.min(w, Math.max(0, c.x)), y: Math.min(h, Math.max(0, c.y)) });
+    }
+    const a0 = polygonArea(q), a1 = polygonArea(out);
+    if (!isPlausibleQuad(out, w, h) || a1 < a0 * 0.9 || a1 > a0 * 1.4) return quad;
+    return out;
+  }
+
   function defaultQuad(w, h, inset = 0.08) {
     return [
       { x: w * inset, y: h * inset }, { x: w * (1 - inset), y: h * inset },
@@ -184,7 +230,7 @@
       for (const map of maps) {
         const contours = M(new cv.MatVector());
         const hier = M(new cv.Mat());
-        cv.findContours(map, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_SIMPLE);
+        cv.findContours(map, contours, hier, cv.RETR_EXTERNAL, cv.CHAIN_APPROX_NONE);
         for (let i = 0; i < contours.size(); i++) {
           const c = contours.get(i);
           const area = cv.contourArea(c);
@@ -215,6 +261,12 @@
               const pts = cv.RotatedRect.points(rr);
               quad = pts.map(p => ({ x: p.x, y: p.y }));
             }
+          }
+          if (quad) {
+            const pts = [];
+            const step = Math.max(1, Math.floor(c.rows / 600));
+            for (let j = 0; j < c.rows; j += step) pts.push({ x: c.data32S[j * 2], y: c.data32S[j * 2 + 1] });
+            quad = refineQuad(quad, pts, w, h);
           }
           c.delete();
           if (!quad) continue;
