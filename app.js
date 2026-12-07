@@ -3094,8 +3094,11 @@ if ('serviceWorker' in navigator) {
       if (!newWorker) return;
       newWorker.addEventListener('statechange', () => {
         if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
-          // 新SW準備完了（既存SWが動いている）→ ユーザーに通知
-          showUpdateBanner(newWorker);
+          // 作業中でなければ自動で切り替え、入力途中ならバナーで知らせる
+          const busy = !previewSection.classList.contains('hidden') || document.body.classList.contains('scanner-open')
+            || !savingOverlay.classList.contains('hidden');
+          if (busy) showUpdateBanner(newWorker);
+          else newWorker.postMessage({ type: 'SKIP_WAITING' });
         }
       });
     });

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'receipt-scanner-v19';
+const CACHE_NAME = 'receipt-scanner-v20';
 
 // 手動更新トリガー（クライアント側からpostMessage）
 self.addEventListener('message', (e) => {
@@ -41,7 +41,8 @@ self.addEventListener('fetch', (e) => {
   const url = e.request.url;
   if (url.includes('/index.html') || url.endsWith('/') || url.includes('app.js') || url.includes('scanner.js') || url.includes('queue.js') || url.includes('style.css')) {
     e.respondWith(
-      fetch(e.request).then(res => {
+      // HTTPキャッシュも通さず必ず最新を取りに行く（古い app.js が残る問題の対策）
+      fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
         const clone = res.clone();
         caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
         return res;
