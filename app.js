@@ -1,6 +1,18 @@
 // Claude APIのモデル。廃止されたらここだけ差し替える
 const CLAUDE_MODEL = 'claude-sonnet-5-5';
 
+// 応答から文章部分だけを取り出す（新しいモデルは先頭に text 以外のブロックを返すことがある）
+function claudeText(data) {
+  const blocks = (data && Array.isArray(data.content)) ? data.content : [];
+  const text = blocks.filter(b => b && b.type === 'text' && typeof b.text === 'string').map(b => b.text).join('\n').trim();
+  if (!text) {
+    const e = new Error('AIの応答に本文がありませんでした' + (data && data.stop_reason ? `（${data.stop_reason}）` : ''));
+    e.noRetry = true;
+    throw e;
+  }
+  return text;
+}
+
 // --- Dark Mode ---
 const themeToggleBtn = document.getElementById('themeToggleBtn');
 function applyTheme(theme) {
@@ -887,7 +899,7 @@ ${text}`
     }
 
     const data = await response.json();
-    const respText = data.content[0].text.trim();
+    const respText = claudeText(data);
     const jsonMatch = respText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('JSONを抽出できませんでした');
 
@@ -974,7 +986,7 @@ ${fullText.substring(0, 4000)}`
     if (!response.ok) throw new Error(`API Error: ${response.status}`);
 
     const aiData = await response.json();
-    const respText = aiData.content[0].text.trim();
+    const respText = claudeText(aiData);
     const jsonMatch = respText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('JSONを抽出できませんでした');
 
@@ -1057,7 +1069,7 @@ ${pageText.substring(0, 4000)}`
     if (!response.ok) throw new Error(`API Error: ${response.status}`);
 
     const aiData = await response.json();
-    const respText = aiData.content[0].text.trim();
+    const respText = claudeText(aiData);
     const jsonMatch = respText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('JSONを抽出できませんでした');
 
@@ -1175,7 +1187,7 @@ ${emailText.substring(0, 4000)}`
     if (!response.ok) throw new Error(`API Error: ${response.status}`);
 
     const aiData = await response.json();
-    const respText = aiData.content[0].text.trim();
+    const respText = claudeText(aiData);
     const jsonMatch = respText.match(/\{[\s\S]*\}/);
     if (!jsonMatch) throw new Error('JSONを抽出できませんでした');
 
@@ -1420,7 +1432,7 @@ ${emailList}`
   }
 
   const data = await response.json();
-  const text = data.content[0].text.trim();
+  const text = claudeText(data);
   const jsonMatch = text.match(/\[[\s\S]*\]/);
   if (!jsonMatch) throw new Error('AI応答からJSONを抽出できませんでした');
 
@@ -1809,13 +1821,15 @@ async function callAnthropicForReceipt(apiKey, today, b64 = currentBase64, media
   }
 
   const data = await response.json();
-  const text = data.content[0].text.trim();
+  const text = claudeText(data);
   const jsonMatch = text.match(/\{[\s\S]*\}/);
-  if (!jsonMatch) throw new Error('AIの応答からJSONを抽出できませんでした');
-  return JSON.parse(jsonMatch[0]);
+  if (!jsonMatch) throw Object.assign(new Error('AIの応答からJSONを抽出できませんでした'), { noRetry: true });
+  try { return JSON.parse(jsonMatch[0]); }
+  catch (e) { throw Object.assign(new Error('AIの応答のJSONが壊れていました'), { noRetry: true }); }
 }
 
 function isRetryableError(err) {
+  if (err.noRetry) return false;
   // 4xx系（401/400など）はリトライ無意味。ネットワークエラー or 5xx or 429のみリトライ
   if (err.status && err.status >= 400 && err.status < 500 && err.status !== 429) return false;
   return true;
@@ -1850,7 +1864,8 @@ async function analyzeReceipt(isRetry = false) {
     try {
       if (attempt > 1) {
         retryInfo.classList.remove('hidden');
-        retryInfo.textContent = `通信エラー、リトライ中... (${attempt}/${maxAttempts})`;
+        const why = lastError && lastError.status ? (lastError.status === 429 ? '混雑中' : `サーバーエラー ${lastError.status}`) : '通信エラー';
+        retryInfo.textContent = `${why}、再試行中... (${attempt}/${maxAttempts})`;
       }
       const result = await callAnthropicForReceipt(apiKey, today);
       analyzingIndicator.classList.add('hidden');
@@ -2727,7 +2742,7 @@ ${csvText.substring(0, 6000)}`
 
     if (!response.ok) throw new Error(`API Error: ${response.status}`);
     const data = await response.json();
-    const respText = data.content[0].text.trim();
+    const respText = claudeText(data);
     const jsonMatch = respText.match(/\[[\s\S]*\]/);
     if (!jsonMatch) throw new Error('JSON配列を抽出できませんでした');
 

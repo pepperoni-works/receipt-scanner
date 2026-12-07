@@ -1897,3 +1897,12 @@ body.scanner-open { overflow: hidden; }
 .start-lights.loading .pod:nth-child(2) i { animation-delay: .15s; }
 .start-lights.loading .pod:nth-child(3) i { animation-delay: .3s; }
 .start-lights.loading .pod:nth-child(4) i { animation-delay: .45s; }
+
+/* 更新バナー：未定義だった --accent の代わりに固定色。ヘッダーに重ならないよう影と上余白 */
+.update-banner {
+  background: #2563eb; color: #fff; z-index: 3000;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 12px); top: 0;
+  box-shadow: 0 4px 16px rgba(0,0,0,.35);
+  animation: rsFadeRise .3s cubic-bezier(.2,.8,.2,1);
+}
+.update-banner-btn { background: #fff; color: #1d4ed8; }
