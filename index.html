@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="レシート">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=19">
+  <link rel="stylesheet" href="style.css?v=20">
 </head>
 <body>
   <div class="app">
@@ -458,7 +458,7 @@
         </details>
         <div class="history-summary" id="historySummary"></div>
         <div class="history-list" id="allHistoryList">
-          <p class="history-empty">読み込み中...</p>
+          <p class="history-empty is-loading">読み込み中...</p>
         </div>
       </div>
       <!-- 月別タブ -->
@@ -500,7 +500,7 @@
       <!-- 変更ログタブ（電子帳簿保存法：登録・訂正・削除の記録） -->
       <div class="tab-content" id="tabAudit">
         <p class="audit-note">登録・訂正・削除はスプレッドシートの「変更履歴」シートに自動で残ります（直近500件を表示）</p>
-        <div id="auditView"><p class="history-empty">読み込み中...</p></div>
+        <div id="auditView"><p class="history-empty is-loading">読み込み中...</p></div>
       </div>
       <a class="sheet-link" id="sheetLink" href="#" target="_blank" rel="noopener">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
@@ -573,6 +573,6 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="scanner.js?v=10"></script>
   <script src="queue.js?v=2"></script>
-  <script src="app.js?v=30"></script>
+  <script src="app.js?v=31"></script>
 </body>
 </html>

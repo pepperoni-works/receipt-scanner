@@ -1906,3 +1906,24 @@ body.scanner-open { overflow: hidden; }
   animation: rsFadeRise .3s cubic-bezier(.2,.8,.2,1);
 }
 .update-banner-btn { background: #fff; color: #1d4ed8; }
+
+/* 読み込み中のぐるぐる：視差効果を減らす設定でも止めない（進行状況の表示なので） */
+@media (prefers-reduced-motion: reduce) {
+  .spinner, .check-spinner, .history-empty.is-loading::before,
+  .queue-badge.s-analyzing::before, .queue-badge.s-saving::before {
+    animation-duration: 1s !important;
+    animation-iteration-count: infinite !important;
+  }
+}
+.history-empty.is-loading { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.history-empty.is-loading::before,
+.queue-badge.s-analyzing::before, .queue-badge.s-saving::before {
+  content: ""; display: inline-block; flex-shrink: 0;
+  width: 14px; height: 14px; border-radius: 50%;
+  border: 2px solid var(--border); border-top-color: var(--primary);
+  animation: spin 0.7s linear infinite; vertical-align: -2px;
+}
+.queue-badge.s-analyzing::before, .queue-badge.s-saving::before {
+  width: 10px; height: 10px; margin-right: 4px;
+  border-color: rgba(55, 48, 163, .25); border-top-color: #3730a3;
+}

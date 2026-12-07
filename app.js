@@ -2245,7 +2245,7 @@ async function fetchAllHistory() {
     return;
   }
 
-  allHistoryList.innerHTML = '<p class="history-empty">読み込み中...</p>';
+  allHistoryList.innerHTML = '<p class="history-empty is-loading">読み込み中...</p>';
 
   try {
     const res = await fetch(gasUrl, { redirect: 'follow' });
@@ -2392,7 +2392,7 @@ async function renderAuditView() {
   const el = document.getElementById('auditView');
   const gasUrl = getGasUrl();
   if (!gasUrl) { el.innerHTML = '<p class="history-empty">GAS URLを設定してください</p>'; return; }
-  el.innerHTML = '<p class="history-empty">読み込み中...</p>';
+  el.innerHTML = '<p class="history-empty is-loading">読み込み中...</p>';
   try {
     const res = await fetch(`${gasUrl}?action=audit`, { redirect: 'follow' });
     const data = await res.json();
