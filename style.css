@@ -1857,3 +1857,43 @@ body.scanner-open { overflow: hidden; }
 .start-lights i.on { box-shadow: 0 0 14px rgba(255, 30, 0, .9), inset 0 -1px 2px rgba(0,0,0,.4); }
 .start-lights.go i { box-shadow: 0 0 16px rgba(0, 230, 100, .95), inset 0 -1px 2px rgba(0,0,0,.35); }
 .start-lights.loading i:nth-child(5) { display: none; }
+
+/* ===== スタートシグナル：実物のガントリー風（縦長の灯体×4） ===== */
+.start-lights {
+  position: relative; gap: 6px; padding: 8px 10px 9px; border-radius: 6px;
+  background: linear-gradient(#22252a, #121418);
+  box-shadow: 0 6px 16px rgba(0,0,0,.55), inset 0 1px 0 rgba(255,255,255,.07);
+}
+/* 上の梁 */
+.start-lights::before {
+  content: ''; position: absolute; left: -10px; right: -10px; top: -5px; height: 5px; border-radius: 2px;
+  background: linear-gradient(#d9dbde, #9a9ea4);
+}
+.start-lights .pod {
+  display: flex; flex-direction: column; gap: 5px; padding: 5px 4px; border-radius: 5px;
+  background: linear-gradient(#0d0e10, #050506);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.06);
+}
+.start-lights .pod i {
+  position: relative; width: 22px; height: 22px; border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #34383d, #15171a 70%);
+  box-shadow: inset 0 1px 3px rgba(0,0,0,.9);
+  transition: background .1s ease, box-shadow .1s ease;
+}
+/* ひさし */
+.start-lights .pod i::before {
+  content: ''; position: absolute; left: -2px; right: -2px; top: -3px; height: 9px;
+  border-radius: 12px 12px 0 0; background: linear-gradient(#1b1d21, rgba(27,29,33,0));
+}
+.start-lights .pod.on i {
+  background: radial-gradient(circle at 40% 35%, #ff9a8f, #ff1a0a 50%, #8f0500);
+  box-shadow: 0 0 12px rgba(255, 30, 0, .9);
+}
+.start-lights.go .pod i {
+  background: radial-gradient(circle at 40% 35%, #c8ffd8, #00d65c 50%, #00702f);
+  box-shadow: 0 0 14px rgba(0, 230, 100, .95);
+}
+.start-lights.loading .pod i { animation: lampIdle 1.2s ease-in-out infinite; }
+.start-lights.loading .pod:nth-child(2) i { animation-delay: .15s; }
+.start-lights.loading .pod:nth-child(3) i { animation-delay: .3s; }
+.start-lights.loading .pod:nth-child(4) i { animation-delay: .45s; }

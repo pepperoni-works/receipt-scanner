@@ -486,7 +486,7 @@
       <div class="scanner-top">
         <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
         <div class="scanner-center">
-          <div class="start-lights" role="status" aria-live="polite" aria-label="Hold"><i></i><i></i><i></i><i></i></div>
+          <div class="start-lights" role="status" aria-live="polite" aria-label="Hold"><span class="pod"><i></i><i></i></span><span class="pod"><i></i><i></i></span><span class="pod"><i></i><i></i></span><span class="pod"><i></i><i></i></span></div>
           <span class="scanner-status">カメラを起動中…</span>
         </div>
         <span class="scan-round-spacer"></span>
@@ -517,7 +517,7 @@
     const bracketGroup = root.querySelector('.scan-brackets');
     const status = root.querySelector('.scanner-status');
     const lightsEl = root.querySelector('.start-lights');
-    const lamps = [...lightsEl.querySelectorAll('i')];
+    const lamps = [...lightsEl.querySelectorAll('.pod')];   // 縦長の灯体（1本に2灯）
     let lastLit = -1, lastGo = null;
     // スタートシグナル：枠が落ち着くほどレッドが1つずつ点き、4つ揃ったらグリーンで撮影OK
     function setLights(lit, go) {
