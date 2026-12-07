@@ -243,7 +243,9 @@
     saveBtn.disabled = !nReady;
     saveBtn.textContent = nReady ? `確認待ち${nReady}件をまとめて保存` : 'まとめて保存';
 
-    document.getElementById('queueList').innerHTML = items.map(it => {
+    const listEl = document.getElementById('queueList');
+    const seen = new Set([...listEl.querySelectorAll('.queue-item')].map(e => e.dataset.id));
+    listEl.innerHTML = items.map(it => {
       const r = it.kind === 'record' ? it.record : it.result;
       const title = r ? esc(r.store || '（店名なし）') : STATUS_LABEL[it.status];
       const amt = r && r.amount !== '' && r.amount != null ? '¥' + Number(r.amount).toLocaleString() : '';
@@ -251,7 +253,7 @@
       const err = it.error && it.status === 'error' ? `<div class="queue-err">${esc(it.error)}</div>` : '';
       const canEdit = it.kind === 'image' && (it.status === 'ready' || it.status === 'error');
       const canRetry = it.status === 'error';
-      return `<div class="queue-item" data-id="${esc(it.id)}">
+      return `<div class="queue-item${seen.has(it.id) ? '' : ' enter'}" data-id="${esc(it.id)}">
         ${it.thumb ? `<img class="queue-thumb" src="${it.thumb}" alt="">` : '<div class="queue-thumb"></div>'}
         <div class="queue-body">
           <div class="queue-title">${title}${amt ? ` <span class="queue-amt">${amt}</span>` : ''}</div>
@@ -282,6 +284,8 @@
       const q = btn.dataset.q;
       if (q === 'del') {
         if (!confirm('この1件を保存待ちから削除しますか？（スプレッドシートには送られません）')) return;
+        row.classList.add('leave');
+        await new Promise(r => setTimeout(r, 200));
         await deleteItem(id); render();
       } else if (q === 'retry') {
         it.status = 'pending'; it.error = ''; await putItem(it); render(); kick();

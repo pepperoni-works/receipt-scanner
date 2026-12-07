@@ -1765,3 +1765,50 @@ body.scanner-open { overflow: hidden; }
 /* パスワード扱いにしない（iPhoneのパスワード自動入力を防ぐ）が、画面上は伏せ字にする */
 .secret-input { -webkit-text-security: disc; }
 .secret-input.revealed { -webkit-text-security: none; }
+
+/* ===== モーション（2026-12） ===== */
+/* ライブ枠：塗りは控えめにフェード、四隅はロゴと同じカギ括弧 */
+.scanner-svg .scan-quad.live {
+  fill: rgba(255, 255, 255, 0); stroke: rgba(255, 255, 255, 0); stroke-width: 1.5;
+  transition: fill .3s ease, stroke .3s ease;
+}
+.scanner-svg.has-quad .scan-quad.live { stroke: rgba(255, 255, 255, .35); }
+.scanner-svg.stable .scan-quad.live { fill: rgba(74, 222, 128, .14); stroke: rgba(74, 222, 128, .6); }
+.scan-brackets path {
+  fill: none; stroke: #fff; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round;
+  opacity: 0; transition: opacity .25s ease, stroke .25s ease;
+  filter: drop-shadow(0 1px 3px rgba(0, 0, 0, .45));
+}
+.scanner-svg.has-quad .scan-brackets path { opacity: .9; }
+.scanner-svg.stable .scan-brackets path { stroke: #4ade80; opacity: 1; }
+.scan-brackets { transition: stroke-width .2s ease; }
+
+/* シャッター：白フラッシュは短く柔らかく */
+.scanner-flash { background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.9), rgba(255,255,255,.55)); }
+@keyframes scanFlash { 0% { opacity: .55; } 100% { opacity: 0; } }
+.scanner-flash.on { animation: scanFlash .32s cubic-bezier(.2,.8,.2,1); }
+.scan-shutter { transition: transform .12s ease, background .12s ease; }
+
+/* 撮った1枚が「完了」へ吸い込まれる */
+.scan-fly {
+  position: absolute; z-index: 5; object-fit: cover; pointer-events: none;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .45); transform-origin: center;
+}
+.scanner-status { transition: background .25s ease; }
+.scan-mode-btn { transition: background .2s ease, color .2s ease; }
+
+/* 画面の切り替え（撮影後→解析→入力）は、操作への応答として短いフェードだけ */
+@keyframes rsFadeRise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes rsFade { from { opacity: 0; } to { opacity: 1; } }
+.preview-section:not(.hidden),
+.edit-section:not(.hidden),
+.queue-section:not(.hidden) { animation: rsFadeRise .32s cubic-bezier(.2,.8,.2,1); }
+.analyzing:not(.hidden),
+.saving-overlay:not(.hidden) { animation: rsFade .2s ease; }
+.queue-item.enter { animation: rsFadeRise .35s cubic-bezier(.2,.8,.2,1) both; }
+.queue-item.leave { transition: opacity .2s ease, transform .2s ease; opacity: 0; transform: translateX(16px); }
+.queue-badge { transition: background .3s ease, color .3s ease; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+}

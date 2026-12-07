@@ -12,6 +12,33 @@
   const DETECT_SIZE = 480;     // 検出用に縮小する長辺(px)
   const OUTPUT_MAX = 2400;     // 切り取り後の長辺上限(px)
 
+  // ---------- モーション ----------
+  const reduceMotion = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const EASE_OUT = 'cubic-bezier(.2,.8,.2,1)';
+  function animateIn(el, frames, opts) {
+    if (reduceMotion() || !el.animate) return Promise.resolve();
+    return el.animate(frames, Object.assign({ duration: 260, easing: EASE_OUT, fill: 'both' }, opts)).finished.catch(() => {});
+  }
+  // 画面から消す前にフェードアウト
+  function fadeOutAndRemove(el, ms = 200) {
+    if (reduceMotion() || !el.animate) { el.remove(); return Promise.resolve(); }
+    return el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: ms, easing: 'ease-in', fill: 'forwards' })
+      .finished.catch(() => {}).then(() => el.remove());
+  }
+
+  // 四隅のカギ括弧（ロゴの [ ] と同じモチーフ）を描く path 文字列
+  function bracketPaths(q) {
+    const out = [];
+    for (let i = 0; i < 4; i++) {
+      const p = q[i], a = q[(i + 3) % 4], b = q[(i + 1) % 4];
+      const len = Math.max(14, Math.min(34, Math.min(dist(p, a), dist(p, b)) * 0.22));
+      const ua = { x: (a.x - p.x) / (dist(p, a) || 1), y: (a.y - p.y) / (dist(p, a) || 1) };
+      const ub = { x: (b.x - p.x) / (dist(p, b) || 1), y: (b.y - p.y) / (dist(p, b) || 1) };
+      out.push(`M${p.x + ua.x * len},${p.y + ua.y * len} L${p.x},${p.y} L${p.x + ub.x * len},${p.y + ub.y * len}`);
+    }
+    return out;
+  }
+
   // ---------- OpenCV 読み込み ----------
   let cvPromise = null;
   function loadOpenCV(timeoutMs = 45000) {
@@ -354,7 +381,10 @@
       stage.addEventListener('pointerup', endDrag);
       stage.addEventListener('pointercancel', endDrag);
 
-      const close = (val) => { window.removeEventListener('resize', layout); root.remove(); resolve(val); };
+      const close = (val) => { window.removeEventListener('resize', layout); fadeOutAndRemove(root, 160); resolve(val); };
+      animateIn(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 });
+      animateIn(stage, [{ opacity: 0, transform: 'scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 320 });
+      handles.forEach((hd, i) => animateIn(hd, [{ opacity: 0, scale: '.4' }, { opacity: 1, scale: '1' }], { duration: 260, delay: 160 + i * 50 }));
       root.querySelector('.scan-editor-bar').addEventListener('click', async (e) => {
         const act = e.target.closest('button')?.dataset.act;
         if (!act) return;
@@ -395,7 +425,7 @@
     root.className = 'scanner';
     root.innerHTML = `
       <video class="scanner-video" playsinline muted autoplay></video>
-      <svg class="scanner-svg"><polygon class="scan-quad live"></polygon></svg>
+      <svg class="scanner-svg"><polygon class="scan-quad live"></polygon><g class="scan-brackets"><path/><path/><path/><path/></g></svg>
       <div class="scanner-flash"></div>
       <div class="scanner-top">
         <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
@@ -417,10 +447,14 @@
       </div>`;
     document.body.appendChild(root);
     document.body.classList.add('scanner-open');
+    animateIn(root, [{ opacity: 0 }, { opacity: 1 }], { duration: 220 });
+    animateIn(root.querySelector('.scanner-bottom'), [{ opacity: 0, transform: 'translateY(24px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: 80 });
 
     const video = root.querySelector('video');
     const svg = root.querySelector('svg');
     const poly = root.querySelector('.scan-quad');
+    const brackets = [...root.querySelectorAll('.scan-brackets path')];
+    const bracketGroup = root.querySelector('.scan-brackets');
     const status = root.querySelector('.scanner-status');
     const flash = root.querySelector('.scanner-flash');
     const doneBtn = root.querySelector('[data-act="done"]');
@@ -430,7 +464,7 @@
 
     let mode = 'single';
     let stream = null, cv = null, timer = null, closed = false, busy = false;
-    let lastQuad = null, pendingQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
+    let raf = 0, targetQuad = null, shownQuad = null, targetStable = false, lastQuad = null, pendingQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
     const shotCount = () => (opts.batchCount ? opts.batchCount() : 0);
 
     function updateDone() {
@@ -465,9 +499,10 @@
       if (closed) return;
       closed = true;
       clearTimeout(timer);
+      cancelAnimationFrame(raf);
       if (stream) stream.getTracks().forEach(t => t.stop());
-      root.remove();
       document.body.classList.remove('scanner-open');
+      fadeOutAndRemove(root, 180);
     }
 
     try {
@@ -484,7 +519,10 @@
     }
     if (closed) { stream.getTracks().forEach(t => t.stop()); return; }
     video.srcObject = stream;
+    video.style.opacity = '0';
     await video.play().catch(() => {});
+    video.style.transition = reduceMotion() ? 'none' : 'opacity .45s ease';
+    requestAnimationFrame(() => { video.style.opacity = '1'; });
     status.textContent = 'レシートを枠に収めてください';
 
     loadOpenCV().then((c) => {
@@ -501,12 +539,38 @@
       return { x: ox + p.x * s, y: oy + p.y * s };
     }
 
+    // 検出結果は「目標」として渡し、描画は毎フレーム目標へなめらかに寄せる
     function drawQuad(q, stable) {
+      targetQuad = q ? q.map(videoToScreen) : null;
+      targetStable = !!stable;
+      if (!raf) raf = requestAnimationFrame(render);
+    }
+    let wasStable = false;
+    function render() {
+      raf = 0;
+      if (closed) return;
       const r = video.getBoundingClientRect();
       svg.setAttribute('width', r.width); svg.setAttribute('height', r.height);
-      if (!q) { poly.setAttribute('points', ''); return; }
-      poly.setAttribute('points', q.map(videoToScreen).map(p => `${p.x},${p.y}`).join(' '));
-      poly.classList.toggle('stable', !!stable);
+      if (targetQuad) {
+        const k = reduceMotion() ? 1 : 0.28;
+        shownQuad = shownQuad ? shownQuad.map((p, i) => ({ x: p.x + (targetQuad[i].x - p.x) * k, y: p.y + (targetQuad[i].y - p.y) * k })) : targetQuad.map(p => ({ ...p }));
+        poly.setAttribute('points', shownQuad.map(p => `${p.x},${p.y}`).join(' '));
+        bracketPaths(shownQuad).forEach((d, i) => brackets[i].setAttribute('d', d));
+        svg.classList.add('has-quad');
+        svg.classList.toggle('stable', targetStable);
+        if (targetStable && !wasStable && bracketGroup.animate && !reduceMotion()) {
+          // 枠がロックした瞬間に小さくスナップ
+          bracketGroup.animate([{ strokeWidth: 7 }, { strokeWidth: 4 }], { duration: 260, easing: EASE_OUT });
+          if (navigator.vibrate) navigator.vibrate(8);
+        }
+        wasStable = targetStable;
+        const moving = shownQuad.some((p, i) => dist(p, targetQuad[i]) > 0.5);
+        if (moving) raf = requestAnimationFrame(render);
+      } else {
+        svg.classList.remove('has-quad', 'stable');
+        wasStable = false;
+        shownQuad = null;
+      }
     }
 
     function loop() {
@@ -542,8 +606,8 @@
         lastQuad = q;
         const stable = stableFrames >= 3;
         drawQuad(q, stable);
-        if (mode === 'batch' && needsReset && shotCount() > 0) status.textContent = `${shotCount()}枚撮影済み — 次のレシートへ`;
-        else if (cv) status.textContent = q ? (stable ? (mode === 'batch' ? 'そのまま…' : 'OK　シャッターを押してください') : '検出中…') : 'レシートを枠に収めてください';
+        if (mode === 'batch' && needsReset && shotCount() > 0) status.textContent = `${shotCount()}枚撮影済み。次のレシートへ`;
+        else if (cv) status.textContent = q ? (stable ? (mode === 'batch' ? 'そのまま…' : 'このまま撮影できます') : '検出中…') : 'レシートを枠に収めてください';
         if (mode === 'batch' && stable && !needsReset && stableFrames >= 5) {
           needsReset = true;
           lastShotQuad = q;
@@ -561,6 +625,32 @@
       return c;
     }
 
+    // 撮った1枚が枠の位置から「完了」ボタンへ吸い込まれる
+    function flyToTray(blob, screenQuad) {
+      if (reduceMotion()) return;
+      const url = URL.createObjectURL(blob);
+      const img = document.createElement('img');
+      img.className = 'scan-fly';
+      img.src = url;
+      const vr = video.getBoundingClientRect();
+      let box = { x: vr.width * 0.25, y: vr.height * 0.2, w: vr.width * 0.5, h: vr.height * 0.6 };
+      if (screenQuad) {
+        const xs = screenQuad.map(p => p.x), ys = screenQuad.map(p => p.y);
+        box = { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+      }
+      Object.assign(img.style, { left: box.x + 'px', top: box.y + 'px', width: box.w + 'px', height: box.h + 'px' });
+      root.appendChild(img);
+      const tr = doneBtn.getBoundingClientRect();
+      const dx = tr.left + tr.width / 2 - (box.x + box.w / 2), dy = tr.top + tr.height / 2 - (box.y + box.h / 2);
+      const sc = Math.min(tr.width / box.w, tr.height / box.h) * 0.9;
+      img.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 1, borderRadius: '4px' },
+        { transform: 'translate(0,-10px) scale(1.03)', opacity: 1, offset: 0.18 },
+        { transform: `translate(${dx}px,${dy}px) scale(${sc})`, opacity: 0.2, borderRadius: '40%' }
+      ], { duration: 620, easing: 'cubic-bezier(.5,0,.2,1)', fill: 'forwards' })
+        .finished.catch(() => {}).then(() => { img.remove(); URL.revokeObjectURL(url); });
+    }
+
     async function shoot(auto) {
       if (busy || !video.videoWidth) return;
       busy = true;
@@ -571,8 +661,10 @@
         if (mode === 'batch') {
           needsReset = true; lastShotQuad = q || lastQuad; // 手動で撮った時も同じ位置での自動連写を防ぐ
           const blob = q ? await warpToBlob(cv, frame, q) : await canvasToBlob(frame);
+          flyToTray(blob, q ? q.map(videoToScreen) : null);
           await (opts.onBatchCapture && opts.onBatchCapture(blob));
           updateDone();
+          if (doneBtn.animate && !reduceMotion()) doneBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 360, delay: 380, easing: EASE_OUT });
           if (navigator.vibrate) navigator.vibrate(30);
           status.textContent = `${shotCount()}枚撮影済み${auto ? '（自動）' : ''}`;
         } else {
