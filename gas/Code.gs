@@ -141,6 +141,7 @@ function doPost(e) {
     sheet.appendRow(newRow);
     logChange('登録', null, rowToObj(newRow));
     if (data.clientId) CacheService.getScriptCache().put('cid_' + data.clientId, '1', 21600);
+    try { updateMonthlySummary(); } catch (sumErr) { console.warn('月別集計の更新に失敗: ' + sumErr.message); }
 
     const lr = sheet.getLastRow();
     if (lr > 2) sheet.getRange(2, 1, lr - 1, COLS).sort({ column: 1, ascending: true });
@@ -199,6 +200,7 @@ function handleUpdate(sheet, data) {
   ];
   sheet.getRange(row, 1, 1, COLS).setValues([afterRow]);
   logChange('訂正', rowToObj(beforeRow), rowToObj(afterRow));
+  try { updateMonthlySummary(); } catch (sumErr) { console.warn('月別集計の更新に失敗: ' + sumErr.message); }
   const lr = sheet.getLastRow();
   if (lr > 2) sheet.getRange(2, 1, lr - 1, COLS).sort({ column: 1, ascending: true });
   updateMonthlySummary();
@@ -258,7 +260,7 @@ function updateMonthlySummary() {
   const data = ds.getRange(2, 1, lr - 1, COLS).getValues();
   const monthly = {}, cats = new Set();
   data.forEach(r => {
-    const d = String(r[0]), m = d.match(/(\d{4})[\/\-](\d{1,2})/);
+    const d = normDate(r[0]), m = d.match(/(\d{4})[\/\-](\d{1,2})/);   // 日付セルはDate型で返るので文字列にそろえる
     if (!m) return;
     const k = m[1] + '-' + m[2].padStart(2, '0'), c = r[3] || '雑費', ba = Number(r[12]) || 0;
     cats.add(c);
