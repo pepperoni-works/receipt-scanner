@@ -1927,3 +1927,20 @@ body.scanner-open { overflow: hidden; }
   width: 10px; height: 10px; margin-right: 4px;
   border-color: rgba(55, 48, 163, .25); border-top-color: #3730a3;
 }
+
+/* まとめ撮り：撮れたことがはっきり分かる表示（動きを減らす設定でも見える） */
+.scan-shot-msg {
+  position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+  z-index: 6; pointer-events: none;
+  padding: 12px 20px; border-radius: 999px;
+  font-size: 1.05rem; font-weight: 700; color: #fff; white-space: nowrap;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .35);
+}
+.scan-shot-msg[hidden] { display: none; }
+.scan-shot-msg.ok { background: rgba(22, 163, 74, .95); }
+.scan-shot-msg.warn { background: rgba(217, 119, 6, .95); }
+.scan-shot-msg.ng { background: rgba(220, 38, 38, .95); }
+@media (prefers-reduced-motion: no-preference) {
+  .scan-shot-msg:not([hidden]) { animation: shotPop .28s cubic-bezier(.2, .8, .2, 1); }
+}
+@keyframes shotPop { from { opacity: 0; transform: translate(-50%, -40%) scale(.9); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }

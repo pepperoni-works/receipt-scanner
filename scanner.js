@@ -483,6 +483,7 @@
       <video class="scanner-video" playsinline muted autoplay></video>
       <svg class="scanner-svg"><defs><mask id="scanHole"><rect width="100%" height="100%" fill="#fff"/><polygon class="scan-hole" fill="#000"/></mask></defs><rect class="scan-dim" width="100%" height="100%" mask="url(#scanHole)"/><polygon class="scan-quad live"></polygon><g class="scan-brackets"><path/><path/><path/><path/></g></svg>
       <div class="scanner-flash"></div>
+      <div class="scan-shot-msg" role="status" aria-live="assertive" hidden></div>
       <div class="scanner-top">
         <button type="button" class="scan-round" data-act="close" aria-label="閉じる">✕</button>
         <div class="scanner-center">
@@ -502,7 +503,7 @@
           <button type="button" class="scan-round scan-done hidden" data-act="done"><span class="scan-done-count">0</span><small>完了</small></button>
           <span class="scan-round-spacer scan-done-spacer"></span>
         </div>
-        <p class="scanner-tip">まとめ撮り：枠が緑で止まると自動で撮影</p>
+        <p class="scanner-tip">まとめ撮り：シグナルが緑で少し止まると自動で撮影</p>
       </div>`;
     document.body.appendChild(root);
     document.body.classList.add('scanner-open');
@@ -538,6 +539,40 @@
 
     let mode = 'single';
     let stream = null, cv = null, timer = null, closed = false, busy = false;
+    let goSince = 0, shotHoldUntil = 0, shotMsgTimer = 0, audioCtx = null;
+    const GO_HOLD_MS = 450;     // 緑になってからこの時間止まっていたら自動撮影（緑が見えてから撮る）
+    const SHOT_HOLD_MS = 1000;  // 撮影後、緑＋「撮影OK」を見せておく時間
+    const shotMsg = root.querySelector('.scan-shot-msg');
+    function showShotMsg(text, kind) {
+      shotMsg.textContent = text;
+      shotMsg.className = 'scan-shot-msg ' + (kind || 'ok');
+      shotMsg.hidden = false;
+      clearTimeout(shotMsgTimer);
+      shotMsgTimer = setTimeout(() => { shotMsg.hidden = true; }, 1300);
+    }
+    // シャッター音（画面を開いたタップで音声を解禁しておく）
+    function unlockAudio() {
+      try {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+      } catch (e) { audioCtx = null; }
+    }
+    function playShutter() {
+      if (!audioCtx) return;
+      try {
+        const t = audioCtx.currentTime;
+        [[1400, 0], [900, 0.06]].forEach(([f, d]) => {
+          const o = audioCtx.createOscillator(), g = audioCtx.createGain();
+          o.type = 'square'; o.frequency.value = f;
+          g.gain.setValueAtTime(0.0001, t + d);
+          g.gain.exponentialRampToValueAtTime(0.12, t + d + 0.005);
+          g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.05);
+          o.connect(g).connect(audioCtx.destination);
+          o.start(t + d); o.stop(t + d + 0.06);
+        });
+      } catch (e) { /* 音が出せない端末は無音 */ }
+    }
+    root.addEventListener('pointerdown', unlockAudio);
     let lastCost = 0, raf = 0, targetQuad = null, shownQuad = null, targetStable = false, lastQuad = null, pendingQuad = null, stableFrames = 0, needsReset = false, lastShotQuad = null;
     const shotCount = () => (opts.batchCount ? opts.batchCount() : 0);
 
@@ -685,16 +720,25 @@
         lastQuad = q;
         const stable = stableFrames >= 3;            // ランプ4つ点灯 = 安定
         drawQuad(q, stable);
+        const now = performance.now();
+        const waitNext = mode === 'batch' && needsReset;
+        const ok = !!q && stable && !waitNext;
+        goSince = ok ? (goSince || now) : 0;
         if (cv) {
-          const waitNext = mode === 'batch' && needsReset;
-          const ok = !!q && stable && !waitNext;
-          setLights(q && !waitNext ? Math.min(4, stableFrames + 1) : 0, ok);
-          if (status.textContent) status.textContent = '';
+          if (now < shotHoldUntil) {
+            setLights(4, true);                       // 撮った直後はしばらく緑のまま
+          } else {
+            setLights(q && !waitNext ? Math.min(4, stableFrames + 1) : 0, ok);
+          }
+          const waitText = waitNext && now >= shotHoldUntil ? '次のレシートへ' : '';
+          if (status.textContent !== waitText) status.textContent = waitText;
           lightsEl.classList.remove('loading');
         }
-        if (mode === 'batch' && stable && !needsReset && stableFrames >= 4) {
+        // 自動撮影は「緑が見えてから少し止まった」時だけ
+        if (mode === 'batch' && ok && goSince && now - goSince >= GO_HOLD_MS && !busy) {
           needsReset = true;
           lastShotQuad = q;
+          goSince = 0;
           shoot(true);
         }
       }
@@ -748,6 +792,9 @@
           flyToTray(blob, q ? q.map(videoToScreen) : null);
           await (opts.onBatchCapture && opts.onBatchCapture(blob));
           updateDone();
+          shotHoldUntil = performance.now() + SHOT_HOLD_MS;
+          playShutter();
+          showShotMsg(`✓ ${shotCount()}枚目を撮影しました${q ? '' : '（枠なし・全体）'}`, q ? 'ok' : 'warn');
           if (doneBtn.animate && !reduceMotion()) doneBtn.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.18)' }, { transform: 'scale(1)' }], { duration: 360, delay: 380, easing: EASE_OUT });
           if (navigator.vibrate) navigator.vibrate(30);
 
@@ -764,6 +811,7 @@
         }
       } catch (err) {
         console.error('撮影エラー', err);
+        if (mode === 'batch') { needsReset = false; showShotMsg('✕ 撮影できませんでした。もう一度', 'ng'); }
         if (typeof showToast === 'function') showToast('撮影に失敗しました: ' + err.message, 'error');
       } finally {
         busy = false;
