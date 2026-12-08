@@ -361,7 +361,9 @@ const SHEET_ID = 'ここにスプレッドシートIDを貼り付け';
 const SHEET_NAME = 'Sheet1';
 const SUMMARY_SHEET_NAME = '月別集計';
 const DRIVE_FOLDER_NAME = 'レシート画像';
-const COLS = 15; // 14列 + 画像URL
+const COLS = 16; // 14列 + 画像URL（原本URL）+ 区分（スキャン／電子取引）
+const EDOC_FOLDER_NAME = '電子取引'; // メールで届いた領収書の原本（年度ごとのフォルダ）
+const GMAIL_DONE_LABEL = '経費取込済'; // 取り込んだメールに付けるラベル（二重取込み防止）
 const SETTINGS_SHEET_NAME = '_settings';
 const AUDIT_SHEET_NAME = '変更履歴'; // 電子帳簿保存法：登録・訂正・削除の履歴
 
@@ -428,7 +430,7 @@ function rowToObj(r) {
   return {
     date: normDate(r[0]), store: r[1], amount: r[2], category: r[3], taxRate: r[4],
     payment: r[5], invoice: r[6], memo: r[7], expenseType: r[8], proration: r[9],
-    exTax: r[10], tax: r[11], businessAmount: r[12], createdAt: String(r[13] || ''), driveUrl: r[14] || ''
+    exTax: r[10], tax: r[11], businessAmount: r[12], createdAt: String(r[13] || ''), driveUrl: r[14] || '', source: r[15] || ''
   };
 }
 
@@ -467,7 +469,7 @@ function doPost(e) {
       sheet.appendRow([
         '日付', '店舗名', '金額（税込）', '勘定科目', '税区分', '支払方法',
         'インボイス番号', 'メモ', '経費区分', '按分率', '税抜金額', '消費税額',
-        '経費算入額', '登録日時', '画像URL'
+        '経費算入額', '登録日時', '画像URL', '区分'
       ]);
       sheet.getRange(1, 1, 1, COLS).setFontWeight('bold');
     }
@@ -485,6 +487,19 @@ function doPost(e) {
       }
     }
 
+    // メールで届いた領収書は原本（添付PDF・メール本文のPDF）を電子取引フォルダに保存
+    let source = data.source || (data.imageBase64 ? 'スキャン' : '');
+    if (data.gmailId) {
+      source = '電子取引';
+      try {
+        driveUrl = archiveGmailOriginal(data.gmailId, data.date, data.store, data.amount);
+      } catch (mailErr) {
+        console.warn('メール原本の保存に失敗: ' + mailErr.message);
+        driveUrl = 'メール原本の保存失敗: ' + mailErr.message;
+      }
+    }
+    ensureHeaderExtras(sheet);
+
     const amt = Number(data.amount) || 0;
     const newRow = [
       data.date, data.store, amt, data.category || '雑費',
@@ -494,7 +509,7 @@ function doPost(e) {
       Number(data.exTax) || 0, Number(data.tax) || 0,
       (data.businessAmount === 0 ? 0 : (Number(data.businessAmount) || amt)),
       new Date().toLocaleString('ja-JP'),
-      driveUrl
+      driveUrl, source
     ];
     sheet.appendRow(newRow);
     logChange('登録', null, rowToObj(newRow));
@@ -548,13 +563,14 @@ function handleUpdate(sheet, data) {
   const u = data.updated, amt = Number(u.amount) || 0;
   // 既存の画像URLを保持
   const beforeRow = sheet.getRange(row, 1, 1, COLS).getValues()[0];
-  const existingUrl = beforeRow[COLS - 1] || '';
+  const existingUrl = beforeRow[14] || '';
+  const existingSource = beforeRow[15] || '';
   const afterRow = [
     u.date, u.store, amt, u.category || '雑費', u.taxRate || '', u.payment || '',
     u.invoice || '', u.memo || '', u.expenseType || '事業',
     (u.proration === 0 || u.proration === '0' ? 0 : (Number(u.proration) || 100)) + '%',
     Number(u.exTax) || 0, Number(u.tax) || 0, (u.businessAmount === 0 ? 0 : (Number(u.businessAmount) || amt)),
-    data.createdAt, existingUrl
+    data.createdAt, existingUrl, existingSource
   ];
   sheet.getRange(row, 1, 1, COLS).setValues([afterRow]);
   logChange('訂正', rowToObj(beforeRow), rowToObj(afterRow));
@@ -591,7 +607,7 @@ function handleGetRecords() {
     date: r[0], store: r[1], amount: r[2], category: r[3],
     taxRate: r[4], payment: r[5], invoice: r[6], memo: r[7],
     expenseType: r[8], proration: r[9], exTax: r[10], tax: r[11],
-    businessAmount: r[12], createdAt: r[13], driveUrl: r[14] || ''
+    businessAmount: r[12], createdAt: r[13], driveUrl: r[14] || '', source: r[15] || ''
   })).reverse();
   return ContentService.createTextOutput(JSON.stringify({ success: true, records: records })).setMimeType(ContentService.MimeType.JSON);
 }
@@ -651,6 +667,7 @@ function handleGmailSearch(e) {
   const before = (e.parameter.before || '').trim();
   const limit = Math.min(parseInt(e.parameter.limit) || 10, 100);
   let query = uq ? uq : '(レシート OR 領収書 OR 注文 OR 購入 OR ご利用 OR ご請求 OR お支払い OR 決済 OR 引き落とし OR お買い上げ OR 確認 OR 完了 OR receipt OR order OR invoice OR purchase OR payment OR billing OR subscription OR confirmation)';
+  if (e.parameter.includeDone !== '1') query += ' -label:' + GMAIL_DONE_LABEL;
   if (days > 0) query += ' newer_than:' + days + 'd';
   if (after) query += ' after:' + after.replace(/-/g, '/');
   if (before) query += ' before:' + before.replace(/-/g, '/');
@@ -668,6 +685,52 @@ function handleGmailRead(e) {
     success: true, subject: msg.getSubject(), from: msg.getFrom(),
     date: msg.getDate().toISOString(), body: msg.getPlainBody().substring(0, 5000)
   })).setMimeType(ContentService.MimeType.JSON);
+}
+
+// --- 電子取引：メール原本の保存 ---
+// 見出しに「画像URL」「区分」が無ければ足す
+function ensureHeaderExtras(sheet) {
+  const h = sheet.getRange(1, 15, 1, 2).getValues()[0];
+  if (!h[0]) sheet.getRange(1, 15).setValue('画像URL');
+  if (!h[1]) sheet.getRange(1, 16).setValue('区分');
+}
+
+function getOrCreateYearFolder(parentName, year) {
+  const it = DriveApp.getFoldersByName(parentName);
+  const parent = it.hasNext() ? it.next() : DriveApp.createFolder(parentName);
+  const sub = parent.getFoldersByName(String(year));
+  return sub.hasNext() ? sub.next() : parent.createFolder(String(year));
+}
+
+// 添付のPDF・画像はそのまま、メール本文はPDFにして「電子取引/年」に保存。
+// ファイル名は「取引年月日_金額_取引先」。保存したメールには取込済ラベルを付ける。
+function archiveGmailOriginal(gmailId, date, store, amount) {
+  const msg = GmailApp.getMessageById(gmailId);
+  const ymd = normDate(date || msg.getDate());
+  const folder = getOrCreateYearFolder(EDOC_FOLDER_NAME, ymd.slice(0, 4));
+  const safe = String(store || 'mail').replace(/[\\/\\\\:*?"<>|]/g, '_').slice(0, 60);
+  const base = ymd.replace(/-/g, '') + '_' + (Number(amount) || 0) + '_' + safe;
+  const urls = [];
+
+  const esc = (t) => String(t || '').replace(/[&<>]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
+  const html = '<html><head><meta charset="utf-8"></head><body style="font-family:sans-serif">'
+    + '<p style="font-size:12px;color:#555">件名: ' + esc(msg.getSubject()) + '<br>差出人: ' + esc(msg.getFrom())
+    + '<br>宛先: ' + esc(msg.getTo()) + '<br>受信日時: ' + esc(msg.getDate().toLocaleString('ja-JP')) + '</p><hr>'
+    + msg.getBody() + '</body></html>';
+  const pdf = Utilities.newBlob(html, 'text/html', base + '.html').getAs('application/pdf').setName(base + '_メール.pdf');
+  urls.push(folder.createFile(pdf).getUrl());
+
+  const atts = msg.getAttachments({ includeInlineImages: false })
+    .filter(a => /pdf|image\\//i.test(a.getContentType()));
+  atts.forEach((a, i) => {
+    const ext = (a.getName().match(/\\.[A-Za-z0-9]+$/) || ['.pdf'])[0];
+    const f = folder.createFile(a.copyBlob()).setName(base + '_添付' + (atts.length > 1 ? (i + 1) : '') + ext);
+    urls.push(f.getUrl());
+  });
+
+  const label = GmailApp.getUserLabelByName(GMAIL_DONE_LABEL) || GmailApp.createLabel(GMAIL_DONE_LABEL);
+  msg.getThread().addLabel(label);
+  return urls.join(' ');
 }
 
 // --- URL取得 ---
@@ -1135,6 +1198,7 @@ async function searchGmail() {
 
 async function analyzeGmailMessage(msgId) {
   const gasUrl = getGasUrl();
+  window.currentGmailId = msgId; // 保存時にメール原本を電子取引フォルダへ残すため
   const apiKey = getApiKey();
   if (!apiKey) { showToast('API Keyを設定してください', 'error'); return; }
 
@@ -1540,7 +1604,7 @@ if (weeklyImportBtn) weeklyImportBtn.addEventListener('click', async () => {
         category: c.category, taxRate: c.taxRate, payment: c.payment,
         invoice: c.invoice, memo: c.memo, expenseType: '事業',
         proration: 100, exTax: exTax, tax: amount - exTax,
-        businessAmount: amount
+        businessAmount: amount, gmailId: c.emailId
       })
     });
     saved++;
@@ -1753,6 +1817,7 @@ fileInput.addEventListener('change', (e) => {
 removeImageBtn.addEventListener('click', resetToUpload);
 
 function resetToUpload() {
+  window.currentGmailId = null;
   window.queueEditingId = null;
   currentBase64 = null;
   currentMediaType = null;
@@ -2087,6 +2152,7 @@ receiptForm.addEventListener('submit', async (e) => {
     savingOverlay.querySelector('p').textContent = '画像をDriveに保存中...';
   }
 
+  if (window.currentGmailId) record.gmailId = window.currentGmailId;
   record.clientId = window.queueEditingId || (window.ReceiptQueue ? ReceiptQueue.newId() : String(Date.now()));
   const editingId = window.queueEditingId;
 

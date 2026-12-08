@@ -1,4 +1,4 @@
-const CACHE_NAME = 'receipt-scanner-v23';
+const CACHE_NAME = 'receipt-scanner-v24';
 
 // 手動更新トリガー（クライアント側からpostMessage）
 self.addEventListener('message', (e) => {
