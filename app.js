@@ -479,7 +479,9 @@ function doPost(e) {
     if (data.imageBase64) {
       const fileName = data.date + '_' + (data.store || 'receipt') + '_' + (data.amount || 0);
       try {
-        driveUrl = saveImageToDrive(data.imageBase64, data.imageMediaType || 'image/jpeg', fileName);
+        driveUrl = (data.imageMediaType === 'application/pdf')
+          ? savePdfToEdocFolder(data.imageBase64, data.date, data.store, data.amount)
+          : saveImageToDrive(data.imageBase64, data.imageMediaType || 'image/jpeg', fileName);
       } catch (imgErr) {
         // Driveの権限が無い等で画像保存に失敗しても、記録そのものは残す
         console.warn('画像の保存に失敗: ' + imgErr.message);
@@ -488,7 +490,7 @@ function doPost(e) {
     }
 
     // メールで届いた領収書は原本（添付PDF・メール本文のPDF）を電子取引フォルダに保存
-    let source = data.source || (data.imageBase64 ? 'スキャン' : '');
+    let source = data.source || (data.imageMediaType === 'application/pdf' ? '電子取引' : (data.imageBase64 ? 'スキャン' : ''));
     if (data.gmailId) {
       source = '電子取引';
       try {
@@ -700,6 +702,16 @@ function getOrCreateYearFolder(parentName, year) {
   const parent = it.hasNext() ? it.next() : DriveApp.createFolder(parentName);
   const sub = parent.getFoldersByName(String(year));
   return sub.hasNext() ? sub.next() : parent.createFolder(String(year));
+}
+
+// ネットで受け取った領収書PDF（アプリから送られたもの）を「電子取引/年」に保存
+function savePdfToEdocFolder(base64Data, date, store, amount) {
+  const ymd = normDate(date || new Date());
+  const folder = getOrCreateYearFolder(EDOC_FOLDER_NAME, ymd.slice(0, 4));
+  const safe = String(store || 'receipt').replace(/[\\/\\\\:*?"<>|]/g, '_').slice(0, 60);
+  const name = ymd.replace(/-/g, '') + '_' + (Number(amount) || 0) + '_' + safe + '.pdf';
+  const blob = Utilities.newBlob(Utilities.base64Decode(base64Data), 'application/pdf', name);
+  return folder.createFile(blob).getUrl();
 }
 
 // 添付のPDF・画像はそのまま、メール本文はPDFにして「電子取引/年」に保存。
@@ -996,6 +1008,13 @@ async function handlePdf(file) {
 
   try {
     const arrayBuffer = await file.arrayBuffer();
+    // ネットで受け取った領収書PDFは電子取引の原本なので、そのままDriveに保存する
+    const bytes = new Uint8Array(arrayBuffer);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    currentBase64 = btoa(bin);
+    currentMediaType = 'application/pdf';
+    window.currentSource = '電子取引';
 
     if (typeof pdfjsLib === 'undefined') throw new Error('PDFライブラリの読み込みに失敗しました');
     pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
@@ -1818,6 +1837,7 @@ removeImageBtn.addEventListener('click', resetToUpload);
 
 function resetToUpload() {
   window.currentGmailId = null;
+  window.currentSource = null;
   window.queueEditingId = null;
   currentBase64 = null;
   currentMediaType = null;
@@ -2153,6 +2173,7 @@ receiptForm.addEventListener('submit', async (e) => {
   }
 
   if (window.currentGmailId) record.gmailId = window.currentGmailId;
+  if (window.currentSource) record.source = window.currentSource;
   record.clientId = window.queueEditingId || (window.ReceiptQueue ? ReceiptQueue.newId() : String(Date.now()));
   const editingId = window.queueEditingId;
 
