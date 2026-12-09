@@ -7,7 +7,8 @@ const COLS = 16; // 14列 + 画像URL（原本URL）+ 区分（スキャン／�
 const EDOC_FOLDER_NAME = '電子取引'; // メールで届いた領収書の原本（年度ごとのフォルダ）
 const GMAIL_DONE_LABEL = '経費取込済';
 const INBOX_SHEET_NAME = '_inbox'; // iPhoneの共有（ショートカット）で届いた領収書の受付簿
-const INBOX_FOLDER_NAME = '受付'; // 電子取引/受付 に一時保存し、登録時に年フォルダへ移す // 取り込んだメールに付けるラベル（二重取込み防止）
+const INBOX_FOLDER_NAME = '受付';
+const CHROME_SAVE_FOLDER_NAME = 'Saved from Chrome'; // iPhoneのChromeで「Save…→Drive」した領収書の保存先 // 電子取引/受付 に一時保存し、登録時に年フォルダへ移す // 取り込んだメールに付けるラベル（二重取込み防止）
 const SETTINGS_SHEET_NAME = '_settings';
 const AUDIT_SHEET_NAME = '変更履歴'; // 電子帳簿保存法：登録・訂正・削除の履歴
 
@@ -435,7 +436,33 @@ function handleInboxAdd(data) {
   return jsonOut({ success: true, id: id, message: '経費の受付に追加しました' });
 }
 
+// Chromeの「Save…→Drive」で入ったPDF・画像を受付に移す（アプリを開いた時に実行）
+function pullChromeSaves() {
+  const it = DriveApp.getFoldersByName(CHROME_SAVE_FOLDER_NAME);
+  if (!it.hasNext()) return 0;
+  const src = it.next();
+  const dest = getOrCreateYearFolder(EDOC_FOLDER_NAME, INBOX_FOLDER_NAME);
+  const sheet = getInboxSheet();
+  const files = src.getFiles();
+  let n = 0;
+  while (files.hasNext()) {
+    const f = files.next();
+    const type = f.getMimeType();
+    if (!/pdf|image\//i.test(type)) continue;
+    const now = new Date();
+    const id = 'in' + now.getTime() + '_' + n;
+    const stamp = Utilities.formatDate(now, 'Asia/Tokyo', 'yyyyMMdd_HHmmss');
+    const name = stamp + '_' + f.getName();
+    f.setName(name);
+    f.moveTo(dest);
+    sheet.appendRow([id, f.getId(), name, type, now.toLocaleString('ja-JP'), '未処理', f.getUrl()]);
+    n++;
+  }
+  return n;
+}
+
 function handleInboxList() {
+  try { pullChromeSaves(); } catch (err) { console.warn('Chrome保存フォルダの取り込みに失敗: ' + err.message); }
   const s = getInboxSheet();
   const lr = s.getLastRow();
   if (lr <= 1) return jsonOut({ success: true, items: [] });
