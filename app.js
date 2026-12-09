@@ -363,7 +363,9 @@ const SUMMARY_SHEET_NAME = '月別集計';
 const DRIVE_FOLDER_NAME = 'レシート画像';
 const COLS = 16; // 14列 + 画像URL（原本URL）+ 区分（スキャン／電子取引）
 const EDOC_FOLDER_NAME = '電子取引'; // メールで届いた領収書の原本（年度ごとのフォルダ）
-const GMAIL_DONE_LABEL = '経費取込済'; // 取り込んだメールに付けるラベル（二重取込み防止）
+const GMAIL_DONE_LABEL = '経費取込済';
+const INBOX_SHEET_NAME = '_inbox'; // iPhoneの共有（ショートカット）で届いた領収書の受付簿
+const INBOX_FOLDER_NAME = '受付'; // 電子取引/受付 に一時保存し、登録時に年フォルダへ移す // 取り込んだメールに付けるラベル（二重取込み防止）
 const SETTINGS_SHEET_NAME = '_settings';
 const AUDIT_SHEET_NAME = '変更履歴'; // 電子帳簿保存法：登録・訂正・削除の履歴
 
@@ -456,6 +458,8 @@ function doPost(e) {
     if (data.action === 'delete') return handleDelete(sheet, data);
     if (data.action === 'update') return handleUpdate(sheet, data);
     if (data.action === 'saveSettings') return handleSaveSettings(data);
+    if (data.action === 'inbox') return handleInboxAdd(data);
+    if (data.action === 'inbox_skip') return handleInboxSkip(data);
 
     // 再送による二重登録を防ぐ（オフライン保存待ちからの再送など）
     if (data.clientId) {
@@ -491,6 +495,14 @@ function doPost(e) {
 
     // メールで届いた領収書は原本（添付PDF・メール本文のPDF）を電子取引フォルダに保存
     let source = data.source || (data.imageMediaType === 'application/pdf' ? '電子取引' : (data.imageBase64 ? 'スキャン' : ''));
+    if (data.inboxId) {
+      source = '電子取引';
+      try {
+        driveUrl = fileInboxItem(data.inboxId, data.date, data.store, data.amount);
+      } catch (inErr) {
+        console.warn('受付ファイルの整理に失敗: ' + inErr.message);
+      }
+    }
     if (data.gmailId) {
       source = '電子取引';
       try {
@@ -593,6 +605,8 @@ function doGet(e) {
     if (action === 'gmail_read') return handleGmailRead(e);
     if (action === 'fetch_url') return handleFetchUrl(e);
     if (action === 'loadSettings') return handleLoadSettings();
+    if (action === 'inbox_list') return handleInboxList();
+    if (action === 'inbox_file') return handleInboxFile(e);
     return handleGetRecords();
   } catch (err) {
     return ContentService.createTextOutput(JSON.stringify({ success: false, error: err.message })).setMimeType(ContentService.MimeType.JSON);
@@ -743,6 +757,87 @@ function archiveGmailOriginal(gmailId, date, store, amount) {
   const label = GmailApp.getUserLabelByName(GMAIL_DONE_LABEL) || GmailApp.createLabel(GMAIL_DONE_LABEL);
   msg.getThread().addLabel(label);
   return urls.join(' ');
+}
+
+// --- 受付（iPhoneの共有メニュー → ショートカット → ここ） ---
+function getInboxSheet() {
+  const ss = SpreadsheetApp.openById(SHEET_ID);
+  let s = ss.getSheetByName(INBOX_SHEET_NAME);
+  if (!s) {
+    s = ss.insertSheet(INBOX_SHEET_NAME);
+    s.appendRow(['id', 'fileId', 'name', 'mediaType', 'receivedAt', 'status', 'fileUrl']);
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+
+// ショートカットから { action:'inbox', fileBase64, fileName, mediaType } が届く
+function handleInboxAdd(data) {
+  if (!data.fileBase64) return jsonOut({ success: false, error: 'ファイルがありません' });
+  const b64 = String(data.fileBase64).replace(/\\s/g, '');
+  const bytes = Utilities.base64Decode(b64);
+  let type = data.mediaType || '';
+  if (!type) {
+    const head = bytes.slice(0, 4).map(b => (b + 256) % 256);
+    type = (head[0] === 0x25 && head[1] === 0x50) ? 'application/pdf'
+      : (head[0] === 0x89 && head[1] === 0x50) ? 'image/png' : 'image/jpeg';
+  }
+  const ext = type === 'application/pdf' ? '.pdf' : type === 'image/png' ? '.png' : '.jpg';
+  let name = String(data.fileName || '').replace(/[\\/\\\\:*?"<>|]/g, '_').slice(0, 80) || 'receipt';
+  if (!/\\.[A-Za-z0-9]+$/.test(name)) name += ext;
+  const now = new Date();
+  const id = 'in' + now.getTime();
+  const folder = getOrCreateYearFolder(EDOC_FOLDER_NAME, INBOX_FOLDER_NAME);
+  const file = folder.createFile(Utilities.newBlob(bytes, type, name));
+  getInboxSheet().appendRow([id, file.getId(), name, type, now.toLocaleString('ja-JP'), '未処理', file.getUrl()]);
+  return jsonOut({ success: true, id: id, message: '経費の受付に追加しました' });
+}
+
+function handleInboxList() {
+  const s = getInboxSheet();
+  const lr = s.getLastRow();
+  if (lr <= 1) return jsonOut({ success: true, items: [] });
+  const rows = s.getRange(2, 1, lr - 1, 7).getValues();
+  const items = rows.filter(r => r[5] === '未処理')
+    .map(r => ({ id: String(r[0]), name: r[2], mediaType: r[3], receivedAt: String(r[4]) }));
+  return jsonOut({ success: true, items: items });
+}
+
+function findInboxRow(id) {
+  const s = getInboxSheet();
+  const lr = s.getLastRow();
+  if (lr <= 1) return null;
+  const ids = s.getRange(2, 1, lr - 1, 1).getValues();
+  for (let i = 0; i < ids.length; i++) if (String(ids[i][0]) === String(id)) return { sheet: s, row: i + 2, values: s.getRange(i + 2, 1, 1, 7).getValues()[0] };
+  return null;
+}
+
+function handleInboxFile(e) {
+  const hit = findInboxRow(e.parameter.id);
+  if (!hit) return jsonOut({ success: false, error: '見つかりません' });
+  const blob = DriveApp.getFileById(hit.values[1]).getBlob();
+  return jsonOut({ success: true, name: hit.values[2], mediaType: hit.values[3], base64: Utilities.base64Encode(blob.getBytes()) });
+}
+
+// 登録時：受付のファイルを「電子取引/年」へ移して標準のファイル名にする
+function fileInboxItem(id, date, store, amount) {
+  const hit = findInboxRow(id);
+  if (!hit) return '';
+  const file = DriveApp.getFileById(hit.values[1]);
+  const ymd = normDate(date || new Date());
+  const safe = String(store || 'receipt').replace(/[\\/\\\\:*?"<>|]/g, '_').slice(0, 60);
+  const ext = (String(hit.values[2]).match(/\\.[A-Za-z0-9]+$/) || ['.pdf'])[0];
+  file.setName(ymd.replace(/-/g, '') + '_' + (Number(amount) || 0) + '_' + safe + ext);
+  file.moveTo(getOrCreateYearFolder(EDOC_FOLDER_NAME, ymd.slice(0, 4)));
+  hit.sheet.getRange(hit.row, 6).setValue('登録済');
+  return file.getUrl();
+}
+
+// 経費ではなかった時：ファイルは消さず、受付の一覧から外すだけ
+function handleInboxSkip(data) {
+  const hit = findInboxRow(data.id);
+  if (hit) hit.sheet.getRange(hit.row, 6).setValue('対象外');
+  return jsonOut({ success: true });
 }
 
 // --- URL取得 ---
@@ -1832,11 +1927,83 @@ fileInput.addEventListener('change', (e) => {
   if (e.target.files[0]) handleFile(e.target.files[0]);
 });
 
+// --- 共有で届いた領収書（iPhoneの共有メニュー → ショートカット → GASの受付） ---
+const inboxBox = document.getElementById('inboxBox');
+const inboxList = document.getElementById('inboxList');
+const inboxCount = document.getElementById('inboxCount');
+
+async function fetchInbox() {
+  const gasUrl = getGasUrl();
+  if (!gasUrl || !inboxBox || !navigator.onLine) return;
+  try {
+    const res = await fetch(`${gasUrl}?action=inbox_list`, { redirect: 'follow' });
+    const data = await res.json();
+    if (!data.success) return;
+    const items = data.items || [];
+    inboxBox.classList.toggle('hidden', items.length === 0);
+    inboxCount.textContent = items.length ? `${items.length}件` : '';
+    inboxList.replaceChildren(...items.map((it) => {
+      const row = document.createElement('div');
+      row.className = 'inbox-item';
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'inbox-open';
+      const nm = document.createElement('span'); nm.className = 'inbox-name'; nm.textContent = it.name;
+      const at = document.createElement('span'); at.className = 'inbox-at'; at.textContent = it.receivedAt;
+      open.append(nm, at);
+      open.addEventListener('click', () => openInboxItem(it));
+      const skip = document.createElement('button');
+      skip.type = 'button';
+      skip.className = 'inbox-skip';
+      skip.setAttribute('aria-label', `${it.name} を経費の対象外にする`);
+      skip.textContent = '対象外';
+      skip.addEventListener('click', async () => {
+        row.remove();
+        await postRecord({ action: 'inbox_skip', id: it.id }).catch(() => {});
+        setTimeout(fetchInbox, 800);
+      });
+      row.append(open, skip);
+      return row;
+    }));
+  } catch (err) {
+    console.warn('受付の取得に失敗', err);
+  }
+}
+
+async function openInboxItem(it) {
+  const gasUrl = getGasUrl();
+  uploadSection.classList.add('hidden');
+  previewSection.classList.remove('hidden');
+  analyzingIndicator.classList.remove('hidden');
+  analyzingIndicator.querySelector('p').textContent = '受付のファイルを読み込み中...';
+  try {
+    const res = await fetch(`${gasUrl}?action=inbox_file&id=${encodeURIComponent(it.id)}`, { redirect: 'follow' });
+    const data = await res.json();
+    if (!data.success) throw new Error(data.error || '読み込めませんでした');
+    const bin = atob(data.base64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], data.name || 'receipt', { type: data.mediaType || '' });
+    await handleFile(file);
+    // 原本はもうDriveにあるので、保存時は受付のファイルを年フォルダへ移すだけにする
+    window.currentInboxId = it.id;
+    window.currentSource = '電子取引';
+  } catch (err) {
+    analyzingIndicator.classList.add('hidden');
+    showToast(`受付の読み込みに失敗: ${err.message}`, 'error');
+    resetToUpload();
+  }
+}
+
+fetchInbox();
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') fetchInbox(); });
+
 // Remove image
 removeImageBtn.addEventListener('click', resetToUpload);
 
 function resetToUpload() {
   window.currentGmailId = null;
+  window.currentInboxId = null;
   window.currentSource = null;
   window.queueEditingId = null;
   currentBase64 = null;
@@ -2174,6 +2341,10 @@ receiptForm.addEventListener('submit', async (e) => {
 
   if (window.currentGmailId) record.gmailId = window.currentGmailId;
   if (window.currentSource) record.source = window.currentSource;
+  if (window.currentInboxId) {
+    record.inboxId = window.currentInboxId;
+    delete record.imageBase64; delete record.imageMediaType; // 原本は受付フォルダにある
+  }
   record.clientId = window.queueEditingId || (window.ReceiptQueue ? ReceiptQueue.newId() : String(Date.now()));
   const editingId = window.queueEditingId;
 
@@ -2184,6 +2355,7 @@ receiptForm.addEventListener('submit', async (e) => {
     addToHistory(record);
     showToast(currentBase64 ? 'スプレッドシート＋Driveに保存しました' : 'スプレッドシートに保存しました');
     resetToUpload();
+    setTimeout(fetchInbox, 1500);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   } catch (err) {
     console.error('保存エラー:', err);

@@ -10,7 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="レシート">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=21">
+  <link rel="stylesheet" href="style.css?v=22">
 </head>
 <body>
   <div class="app">
@@ -117,6 +117,10 @@
             <span>画像・PDFを選択</span>
             <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif,application/pdf,.pdf" id="fileInput" hidden>
           </label>
+        </div>
+        <div class="inbox-box hidden" id="inboxBox">
+          <div class="inbox-head"><span>共有で届いた領収書</span><span class="inbox-count" id="inboxCount"></span></div>
+          <div id="inboxList"></div>
         </div>
         <div class="secondary-actions">
           <button class="secondary-action-btn" data-mode="csv">
@@ -573,6 +577,6 @@
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
   <script src="scanner.js?v=11"></script>
   <script src="queue.js?v=2"></script>
-  <script src="app.js?v=33"></script>
+  <script src="app.js?v=34"></script>
 </body>
 </html>
