@@ -2,167 +2,81 @@
 <html lang="ja">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>pepperoni.works レシートスキャナ</title>
   <link rel="manifest" href="manifest.json">
-  <meta name="theme-color" content="#2563eb">
+  <meta name="theme-color" content="#E8EBEE">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="レシート">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="style.css?v=22">
+  <!-- 標準フォント：英数字 Rajdhani ／ 和文 LINE Seed JP -->
+  <link rel="preconnect" href="https://cdn.jsdelivr.net">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@6.0.0/400.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/line-seed-jp@6.0.0/700.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rajdhani@6.0.0/500.css">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/rajdhani@6.0.0/700.css">
+  <link rel="stylesheet" href="style.css?v=23">
 </head>
 <body>
   <div class="app">
     <header class="header">
-      <div class="header-brand">
-        <img class="brand-logo brand-logo-dark" src="icons/pepperoniworks_black.png" alt="pepperoni.works">
-        <img class="brand-logo brand-logo-light" src="icons/pepperoniworks_white.png" alt="pepperoni.works">
-        <span class="brand-subtitle">Receipt Scanner</span>
-      </div>
-      <button class="btn-theme" id="themeToggleBtn" title="ダークモード切替">🌙</button>
-      <button class="btn-gear" id="openSettingsBtn" title="設定">
-        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/>
-        </svg>
-      </button>
+      <img class="brand-logo brand-logo-dark" src="icons/pepperoniworks_black.png" alt="pepperoni.works" width="1625" height="325">
+      <img class="brand-logo brand-logo-light" src="icons/pepperoniworks_white.png" alt="pepperoni.works" width="768" height="154">
+      <button type="button" class="icon-btn" id="openSettingsBtn" aria-label="設定"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-2 2 2 2 0 01-2-2v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83 0 2 2 0 010-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 01-2-2 2 2 0 012-2h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 010-2.83 2 2 0 012.83 0l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 012-2 2 2 0 012 2v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 0 2 2 0 010 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 012 2 2 2 0 01-2 2h-.09a1.65 1.65 0 00-1.51 1z"/></svg></button>
     </header>
 
-    <!-- 設定モーダル -->
-    <div class="modal-overlay hidden" id="settingsModal">
-      <div class="modal">
-        <div class="modal-header">
-          <h2>設定</h2>
-          <button class="btn-icon" id="closeSettingsBtn" title="閉じる">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
+    <!-- ========== 撮影 ========== -->
+    <main data-view="capture">
+      <section class="upload-section" id="uploadSection">
+        <div id="inputMain">
+          <button type="button" class="home-total" data-go="report">
+            <span id="homeMonth">今月の経費</span><span class="num home-figure" id="homeTotal">—</span><span class="num home-count" id="homeCount"></span>
           </button>
+
+          <div id="dropZone">
+            <label class="shoot">
+              <span class="shoot-frame" aria-hidden="true"><i></i><i></i><i></i><i></i></span>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg>
+              <span class="shoot-label">レシートを撮影</span>
+              <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif" capture="environment" id="cameraInput" hidden>
+            </label>
+          </div>
+          <div class="segmented" role="group" aria-label="撮る前に選ぶ経費区分">
+            <button type="button" class="pre-exp-btn" data-exp="事業">事業</button>
+            <button type="button" class="pre-exp-btn" data-exp="按分">家事按分</button>
+            <button type="button" class="pre-exp-btn" data-exp="個人">個人</button>
+          </div>
+
+          <div class="other-inputs">
+            <label class="other-btn"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><path d="M17 8l-5-5-5 5M12 3v12"/></svg><span>写真・PDF</span>
+              <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif,application/pdf,.pdf" id="fileInput" hidden></label>
+            <button type="button" class="other-btn secondary-action-btn" data-mode="gmail"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="2"/><path d="M22 7l-10 6L2 7"/></svg><span>Gmail</span></button>
+            <button type="button" class="other-btn secondary-action-btn" data-mode="csv"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18"/></svg><span>カード明細</span></button>
+            <button type="button" class="other-btn secondary-action-btn" data-mode="url"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 007.5.5l3-3a5 5 0 00-7-7l-1.8 1.7"/><path d="M14 11a5 5 0 00-7.5-.5l-3 3a5 5 0 007 7l1.7-1.7"/></svg><span>URL</span></button>
+            <button type="button" class="other-btn secondary-action-btn" data-mode="text"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span>文章</span></button>
+          </div>
+
+          <div class="panel inbox-box hidden" id="inboxBox">
+            <h2 class="panel-head">Driveに届いた領収書 <span class="num" id="inboxCount"></span></h2>
+            <div id="inboxList"></div>
+          </div>
         </div>
-        <div class="settings-body">
-        <label>
-          Anthropic API Key
-          <span class="setting-help">レシート画像のAI解析に使用します</span>
-          <input type="text" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="secret-input">
-        </label>
-        <label>
-          スプレッドシートURL
-          <span class="setting-help">記録先のスプレッドシートURLを貼り付け（<a href="https://sheets.new" target="_blank" rel="noopener">新規作成</a>）</span>
-          <input type="url" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/.../edit">
-        </label>
-        <label>
-          Google Apps Script URL
-          <span class="setting-help">下の手順でGASをデプロイして取得</span>
-          <input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec">
-        </label>
-        <label>
-          アクセストークン
-          <span class="setting-help">GASを自分以外が呼べないようにする合言葉。「生成」→下のGASコードに自動で入るので、そのコードで再デプロイ</span>
-          <span class="token-row">
-            <input type="text" id="gasTokenInput" placeholder="未設定" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="secret-input">
-            <button type="button" class="btn btn-secondary btn-sm" id="genTokenBtn">生成</button>
-          </span>
-        </label>
-        <details class="gas-guide">
-          <summary class="gas-guide-toggle">GAS URLの取得手順</summary>
-          <div class="gas-guide-body">
-            <ol class="gas-steps">
-              <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Apps Scriptを新規作成</a></li>
-              <li>下のコードをコピーして貼り付けて保存<br><span class="setting-help">上のスプレッドシートURL入力済みならIDは自動で埋まります</span></li>
-              <li>「デプロイ」→「新しいデプロイ」→ 種類: ウェブアプリ / アクセス: 全員</li>
-              <li>発行されたURLを上の欄に貼り付け</li>
-            </ol>
-            <div class="gas-code-block">
-              <div class="gas-code-header">
-                <span>Code.gs</span>
-                <button class="btn btn-secondary btn-sm" id="copyGasCodeBtn">コピー</button>
-              </div>
-              <pre class="gas-code" id="gasCode"></pre>
+
+        <div id="inputAlt" class="hidden">
+          <div class="input-alt-header">
+            <button type="button" class="icon-btn" id="inputBackBtn" aria-label="戻る"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button>
+            <h2 class="input-alt-title" id="inputAltTitle"></h2>
+          </div>
+          <div class="alt-panel" id="altCsv">
+            <p class="help">カード会社や銀行からダウンロードしたCSVを選ぶと、AIが勘定科目を分けます。</p>
+            <label class="btn btn-secondary btn-block"><span>CSVファイルを選ぶ</span><input type="file" accept=".csv,text/csv" id="csvFileInput" hidden></label>
+            <div id="csvPreview" class="hidden">
+              <div id="csvPreviewContent"></div>
+              <button type="button" class="btn btn-primary btn-block" id="csvImportBtn">AIで分類する</button>
             </div>
           </div>
-        </details>
-        <button class="btn btn-primary" id="saveAndCheckBtn">保存して接続チェック</button>
-        <button class="btn btn-secondary" id="restoreSettingsBtn" style="margin-top:8px">バックアップから復元</button>
-        <p class="setting-help" style="font-size:0.7rem;color:var(--text-muted);margin-top:4px">GAS URLを入力 → このボタンでAPIキー等を自動復元</p>
-        <div class="check-results hidden" id="checkResults"></div>
-        <div class="share-section">
-          <div class="qr-container" id="qrContainer"></div>
-          <p class="setting-help" style="text-align:center">スマホでQRを読み取ると設定が引き継がれます</p>
-        </div>
-      </div>
-    </div></div>
-
-    <!-- 入力エリア -->
-    <section class="upload-section" id="uploadSection">
-      <!-- メイン入力（撮影・ファイル選択） -->
-      <div id="inputMain">
-        <div class="pre-expense-type" id="preExpenseType">
-          <button type="button" class="pre-exp-btn active" data-exp="事業">事業</button>
-          <button type="button" class="pre-exp-btn" data-exp="個人">個人</button>
-          <button type="button" class="pre-exp-btn" data-exp="家事按分">家事按分</button>
-        </div>
-        <div class="drop-zone unified-drop" id="dropZone">
-          <label class="camera-hero-btn">
-            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/>
-            </svg>
-            <span>レシートを撮影</span>
-            <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif" capture="environment" id="cameraInput" hidden>
-          </label>
-          <div class="drop-divider"><span>または ファイルをドロップ / 選択</span></div>
-          <label class="file-pick-btn">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/>
-            </svg>
-            <span>画像・PDFを選択</span>
-            <input type="file" accept="image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,.heic,.heif,application/pdf,.pdf" id="fileInput" hidden>
-          </label>
-        </div>
-        <div class="inbox-box hidden" id="inboxBox">
-          <div class="inbox-head"><span>Driveに届いた領収書</span><span class="inbox-count" id="inboxCount"></span></div>
-          <div id="inboxList"></div>
-        </div>
-        <div class="secondary-actions">
-          <button class="secondary-action-btn" data-mode="csv">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="3" y1="15" x2="21" y2="15"/><line x1="9" y1="3" x2="9" y2="21"/></svg>
-            CSV
-          </button>
-          <button class="secondary-action-btn" data-mode="gmail">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg>
-            Gmail
-          </button>
-          <button class="secondary-action-btn" data-mode="url">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 007.54.54l3-3a5 5 0 00-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"/></svg>
-            URL
-          </button>
-          <button class="secondary-action-btn" data-mode="text">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-            テキスト
-          </button>
-        </div>
-      </div>
-      <!-- サブ入力（Gmail/URL/テキスト） -->
-      <div id="inputAlt" class="hidden">
-        <div class="input-alt-header">
-          <button class="btn-back" id="inputBackBtn">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></svg>
-          </button>
-          <span class="input-alt-title" id="inputAltTitle"></span>
-        </div>
-        <!-- CSV -->
-        <div class="alt-panel" id="altCsv">
-          <p class="setting-help" style="margin-bottom:8px">クレジットカード明細などのCSVファイルをアップロードして一括取込。AIが自動で勘定科目を分類します。</p>
-          <label class="file-pick-btn" style="width:100%;justify-content:center;margin-bottom:8px">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
-            <span>CSVファイルを選択</span>
-            <input type="file" accept=".csv,text/csv" id="csvFileInput" hidden>
-          </label>
-          <div id="csvPreview" class="hidden">
-            <div id="csvPreviewContent"></div>
-            <button class="btn btn-primary btn-block" id="csvImportBtn" style="margin-top:8px">AIで分類して一括取込</button>
-          </div>
-        </div>
-        <!-- Gmail -->
+          <!-- Gmail -->
         <div class="alt-panel" id="altGmail">
           <div class="gmail-weekly">
             <label class="form-label">検索範囲</label>
@@ -208,375 +122,239 @@
             </div>
           </div>
         </div>
-        <!-- URL -->
-        <div class="alt-panel" id="altUrl">
-          <input type="url" id="urlInput" class="text-receipt-input" placeholder="https://example.com/receipt..." style="min-height:auto;margin-bottom:8px">
-          <button class="btn btn-primary btn-block" id="analyzeUrlBtn">取得して解析</button>
+        
+          <div class="alt-panel" id="altUrl">
+            <label class="field">領収書や注文確認ページのURL<input type="url" id="urlInput" placeholder="https://"></label>
+            <button type="button" class="btn btn-primary btn-block" id="analyzeUrlBtn">読み取る</button>
+          </div>
+          <div class="alt-panel" id="altText">
+            <label class="field">レシートやメールの内容<textarea id="textReceiptInput" rows="7" placeholder="ここに貼り付け"></textarea></label>
+            <button type="button" class="btn btn-primary btn-block" id="analyzeTextBtn">読み取る</button>
+          </div>
         </div>
-        <!-- テキスト -->
-        <div class="alt-panel" id="altText">
-          <textarea id="textReceiptInput" class="text-receipt-input" rows="5" placeholder="レシートやメールの内容を貼り付け..."></textarea>
-          <button class="btn btn-primary btn-block" id="analyzeTextBtn">解析</button>
+      </section>
+
+      <!-- 読み取り中・結果の確認 -->
+      <section class="preview-section hidden" id="previewSection">
+        <div class="preview-wrap" id="previewWrap">
+          <button type="button" id="zoomBtn" aria-label="レシートを拡大"><img id="previewImage" alt="読み取ったレシート"></button>
         </div>
-      </div>
-    </section>
-
-    <!-- プレビュー＆解析中 -->
-    <!-- まとめ撮り・保存待ち -->
-    <section class="queue-section hidden" id="queueSection">
-      <div class="queue-header">
-        <h2>保存待ち <span class="history-count" id="queueCount"></span></h2>
-      </div>
-      <p class="queue-status" id="queueStatus"></p>
-      <div class="queue-list" id="queueList"></div>
-      <button type="button" class="btn btn-primary btn-block" id="queueSaveAllBtn" disabled>まとめて保存</button>
-    </section>
-
-    <section class="preview-section hidden" id="previewSection">
-      <div class="preview-image-wrapper">
-        <img id="previewImage" alt="レシートプレビュー">
-        <button class="btn-icon btn-remove" id="removeImageBtn" title="画像を削除">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-          </svg>
-        </button>
-      </div>
-      <div class="analyzing hidden" id="analyzingIndicator">
-        <div class="spinner"></div>
-        <p>AIが解析中...</p>
-        <p class="retry-info hidden" id="retryInfo"></p>
-      </div>
-      <div class="analyze-error hidden" id="analyzeError">
-        <p class="error-message" id="analyzeErrorMsg">解析に失敗しました</p>
-        <div class="analyze-error-actions">
-          <button type="button" class="btn btn-primary btn-sm" id="retryAnalyzeBtn">再解析</button>
-          <button type="button" class="btn btn-secondary btn-sm" id="manualEntryBtn">手動入力</button>
+        <div class="analyzing hidden" id="analyzingIndicator" role="status">
+          <span class="spinner"></span>
+          <div><p>AIが読み取り中…</p><p class="retry-info hidden" id="retryInfo"></p></div>
+          <button type="button" class="btn btn-quiet btn-sm" id="stopAnalyzeBtn">やめる</button>
         </div>
-      </div>
-    </section>
+        <div class="analyze-error hidden" id="analyzeError">
+          <p id="analyzeErrorMsg"></p>
+          <div class="btn-pair">
+            <button type="button" class="btn btn-primary" id="retryAnalyzeBtn">もう一度読み取る</button>
+            <button type="button" class="btn btn-secondary" id="manualEntryBtn">手で入力する</button>
+          </div>
+          <button type="button" class="btn btn-quiet btn-block" id="giveUpBtn">撮り直す</button>
+        </div>
+      </section>
 
-    <!-- 結果編集フォーム -->
-    <section class="edit-section hidden" id="editSection">
-      <h2>読み取り結果</h2>
-      <form id="receiptForm">
-        <label>
-          店舗名
-          <input type="text" id="storeInput" required>
-        </label>
-        <div class="form-row">
-          <label class="form-half">
-            日付
-            <input type="date" id="dateInput" required>
-          </label>
-          <label class="form-half">
-            金額
+      <section class="edit-section hidden" id="editSection">
+        <form id="receiptForm" novalidate>
+          <p class="notice warn hidden" id="dupWarning"></p>
+          <div class="field amount-field" data-field="amount">
+            <label for="amountInput">金額（税込）</label>
             <div class="currency-input-row">
-              <select id="currencySelect" class="currency-select">
-                <option value="JPY">JPY</option>
-                <option value="USD">USD</option>
-                <option value="EUR">EUR</option>
-                <option value="GBP">GBP</option>
-                <option value="CNY">CNY</option>
-                <option value="KRW">KRW</option>
-                <option value="TWD">TWD</option>
-                <option value="THB">THB</option>
-                <option value="MYR">MYR</option>
-                <option value="SGD">SGD</option>
-                <option value="HKD">HKD</option>
-              </select>
-              <input type="number" id="amountInput" min="0" step="0.01" required style="flex:1">
-            </div>
-          </label>
-        </div>
-        <div class="currency-convert-row hidden" id="currencyConvertRow">
-          <label class="form-half">
-            レート（→JPY）
-            <input type="number" id="exchangeRateInput" step="0.0001" min="0">
-          </label>
-          <label class="form-half">
-            円換算額
-            <input type="number" id="jpyAmountDisplay" readonly class="readonly-input">
-          </label>
-        </div>
-        <label>
-          勘定科目
-          <select id="categorySelect" required>
-            <optgroup label="よく使う">
-              <option value="消耗品費">消耗品費</option>
-              <option value="旅費交通費">旅費交通費</option>
-              <option value="通信費">通信費</option>
-              <option value="接待交際費">接待交際費</option>
-              <option value="会議費">会議費</option>
-              <option value="新聞図書費">新聞図書費</option>
-            </optgroup>
-            <optgroup label="事務所・設備">
-              <option value="地代家賃">地代家賃</option>
-              <option value="水道光熱費">水道光熱費</option>
-              <option value="修繕費">修繕費</option>
-              <option value="リース料">リース料</option>
-            </optgroup>
-            <optgroup label="外注・人件費">
-              <option value="外注工賃">外注工賃</option>
-              <option value="給料賃金">給料賃金</option>
-              <option value="福利厚生費">福利厚生費</option>
-            </optgroup>
-            <optgroup label="その他">
-              <option value="広告宣伝費">広告宣伝費</option>
-              <option value="損害保険料">損害保険料</option>
-              <option value="減価償却費">減価償却費</option>
-              <option value="雑費">雑費</option>
-              <option value="その他">その他</option>
-            </optgroup>
-          </select>
-        </label>
-        <label>
-          メモ
-          <input type="text" id="memoInput" placeholder="任意">
-        </label>
-        <details class="form-details" id="formDetails">
-          <summary>税・支払い・按分</summary>
-          <div class="form-details-body">
-            <div class="form-row">
-              <label class="form-half">
-                税区分
-                <select id="taxRateSelect">
-                  <option value="10%">10%</option>
-                  <option value="8%">8%（軽減）</option>
-                  <option value="混在">混在</option>
-                  <option value="非課税">非課税</option>
-                  <option value="不明">不明</option>
-                </select>
-              </label>
-              <label class="form-half">
-                支払方法
-                <select id="paymentSelect">
-                  <option value="不明">不明</option>
-                  <option value="現金">現金</option>
-                  <option value="クレジットカード">クレジットカード</option>
-                  <option value="銀行振込">銀行振込</option>
-                  <option value="電子マネー">電子マネー</option>
-                  <option value="QRコード決済">QRコード決済</option>
-                  <option value="その他">その他</option>
-                </select>
-              </label>
-            </div>
-            <label>
-              インボイス番号
-              <input type="text" id="invoiceInput" placeholder="T1234567890123">
-            </label>
-            <div class="form-row">
-              <label class="form-half">
-                経費区分
-                <select id="expenseTypeSelect">
-                  <option value="事業">事業（100%）</option>
-                  <option value="按分">按分</option>
-                  <option value="個人">個人（対象外）</option>
-                </select>
-              </label>
-              <label class="form-half">
-                按分率（%）
-                <input type="number" id="prorationInput" min="0" max="100" value="100" placeholder="100">
-              </label>
-            </div>
-            <div class="calc-row" id="calcRow">
-              <div class="calc-item">
-                <span class="calc-label">税抜金額</span>
-                <span class="calc-value" id="calcExTax">-</span>
-              </div>
-              <div class="calc-item">
-                <span class="calc-label">消費税額</span>
-                <span class="calc-value" id="calcTax">-</span>
-              </div>
-              <div class="calc-item">
-                <span class="calc-label">経費算入額</span>
-                <span class="calc-value" id="calcBusiness">-</span>
-              </div>
+              <select id="currencySelect" class="num" aria-label="通貨"><option value="JPY">JPY</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="CNY">CNY</option><option value="KRW">KRW</option><option value="TWD">TWD</option><option value="THB">THB</option><option value="MYR">MYR</option><option value="SGD">SGD</option><option value="HKD">HKD</option></select>
+              <input type="number" id="amountInput" class="num" inputmode="decimal" min="0" step="0.01" required>
             </div>
           </div>
-        </details>
-        <div class="form-actions">
-          <button type="submit" class="btn btn-primary" id="saveBtn">スプレッドシートに保存</button>
-          <button type="button" class="btn btn-secondary" id="cancelBtn">キャンセル</button>
-        </div>
-      </form>
-    </section>
-
-    <!-- 保存中 -->
-    <div class="saving-overlay hidden" id="savingOverlay">
-      <div class="spinner"></div>
-      <p>保存中...</p>
-    </div>
-
-    <!-- 履歴 -->
-    <!-- 今回のセッション記録 -->
-    <section class="history-section hidden" id="historySection">
-      <h2>今回の記録 <span class="history-count" id="historyCount"></span></h2>
-      <div class="history-list" id="historyList"></div>
-    </section>
-
-    <!-- スプレッドシート全履歴 -->
-    <section class="history-section" id="allHistorySection">
-      <div class="all-history-header">
-        <h2>全履歴 <span class="history-count" id="allHistoryCount"></span></h2>
-        <button class="btn btn-secondary btn-sm" id="refreshHistoryBtn">更新</button>
-      </div>
-      <div class="tab-bar">
-        <button class="tab-btn active" data-tab="list">一覧</button>
-        <button class="tab-btn" data-tab="monthly">月別</button>
-        <button class="tab-btn" data-tab="yearly">年別</button>
-        <button class="tab-btn" data-tab="journal">仕訳帳</button>
-        <button class="tab-btn" data-tab="audit">変更ログ</button>
-      </div>
-      <!-- 一覧タブ -->
-      <div class="tab-content active" id="tabList">
-        <div class="history-filter">
-          <select id="filterCategory">
-            <option value="">全カテゴリ</option>
-            <option value="消耗品費">消耗品費</option>
-            <option value="旅費交通費">旅費交通費</option>
-            <option value="通信費">通信費</option>
-            <option value="接待交際費">接待交際費</option>
-            <option value="会議費">会議費</option>
-            <option value="地代家賃">地代家賃</option>
-            <option value="水道光熱費">水道光熱費</option>
-            <option value="外注工賃">外注工賃</option>
-            <option value="雑費">雑費</option>
-            <option value="その他">その他</option>
-          </select>
-          <input type="month" id="filterMonth" placeholder="月で絞り込み">
-        </div>
-        <details class="history-search" id="historySearch">
-          <summary>詳しく検索（取引先・金額・期間）</summary>
-          <div class="history-search-body">
-            <input type="search" id="filterStore" placeholder="取引先（店舗名・メモ）">
-            <div class="form-row">
-              <label class="form-half">金額（以上）<input type="number" id="filterAmountMin" inputmode="numeric" min="0"></label>
-              <label class="form-half">金額（以下）<input type="number" id="filterAmountMax" inputmode="numeric" min="0"></label>
-            </div>
-            <div class="form-row">
-              <label class="form-half">日付（から）<input type="date" id="filterFrom"></label>
-              <label class="form-half">日付（まで）<input type="date" id="filterTo"></label>
-            </div>
-            <button type="button" class="btn btn-secondary btn-sm" id="filterClearBtn">条件をクリア</button>
+          <div class="form-row hidden" id="currencyConvertRow">
+            <label class="field">レート（仮。直せます）<input type="number" id="exchangeRateInput" class="num" inputmode="decimal" step="0.0001" min="0"></label>
+            <label class="field">円に直した金額<input type="number" id="jpyAmountDisplay" class="num" readonly></label>
           </div>
-        </details>
-        <div class="history-summary" id="historySummary"></div>
-        <div class="history-list" id="allHistoryList">
-          <p class="history-empty is-loading">読み込み中...</p>
-        </div>
+          <div class="form-row">
+            <label class="field" data-field="date">日付<input type="date" id="dateInput" class="num" required></label>
+            <label class="field">勘定科目<select id="categorySelect" required></select></label>
+          </div>
+          <p class="hint" id="categoryHint"></p>
+          <label class="field" data-field="store">店舗名<input type="text" id="storeInput" autocomplete="off"></label>
+          <div class="field" data-field="payment"><span>支払方法</span>
+            <select id="paymentSelect" data-label="支払方法"><option value="クレジットカード">カード</option><option value="現金">現金</option><option value="電子マネー">電子マネー</option><option value="QRコード決済">QR決済</option><option value="銀行振込">振込</option><option value="その他">その他</option><option value="不明">不明</option></select>
+            <p class="hint" id="paymentHint"></p>
+          </div>
+          <div class="field"><span>経費区分</span>
+            <select id="expenseTypeSelect" data-label="経費区分"><option value="事業">事業</option><option value="按分">家事按分</option><option value="個人">個人</option></select>
+          </div>
+          <label class="field hidden" id="prorationRow">仕事で使った割合（%）<input type="number" id="prorationInput" class="num" inputmode="numeric" min="0" max="100" value="100"></label>
+          <label class="field">メモ<input type="text" id="memoInput" autocomplete="off"></label>
+          <details class="form-details" id="formDetails">
+            <summary>税区分とインボイス番号</summary>
+            <div class="form-row">
+              <label class="field" data-field="taxRate">税区分<select id="taxRateSelect"><option value="10%">10%</option><option value="8%">8%（軽減）</option><option value="混在">混在</option><option value="非課税">非課税</option><option value="不明">不明</option></select></label>
+              <label class="field" data-field="invoice">インボイス番号<input type="text" id="invoiceInput" class="num" placeholder="T1234567890123" autocomplete="off"></label>
+            </div>
+            <dl class="calc-row">
+              <div><dt>税抜</dt><dd class="num" id="calcExTax">—</dd></div>
+              <div><dt>消費税</dt><dd class="num" id="calcTax">—</dd></div>
+              <div><dt>経費に入る額</dt><dd class="num" id="calcBusiness">—</dd></div>
+            </dl>
+          </details>
+          <div class="save-bar">
+            <button type="button" class="btn btn-secondary" id="cancelBtn">やめる</button>
+            <button type="submit" class="btn btn-primary" id="saveBtn">保存</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- まとめ撮り・保存待ち -->
+      <section class="panel queue-section hidden" id="queueSection">
+        <h2 class="panel-head">保存待ち <span class="num" id="queueCount"></span></h2>
+        <p class="queue-status" id="queueStatus" role="status"></p>
+        <div class="queue-list" id="queueList"></div>
+        <button type="button" class="btn btn-primary btn-block" id="queueSaveAllBtn" disabled>まとめて保存</button>
+      </section>
+
+      <button type="button" class="check-link hidden" id="homeCheckBtn"><span>確認してほしい記録</span><b class="num" id="homeCheckCount"></b></button>
+      <section class="recent" id="recentSection">
+        <h2>最近の記録</h2>
+        <div class="rows" id="recentList"></div>
+      </section>
+    </main>
+
+    <!-- ========== 一覧 ========== -->
+    <main data-view="list" class="hidden">
+      <div class="view-head"><h1>一覧 <span class="num" id="allHistoryCount"></span></h1>
+        <button type="button" class="icon-btn" id="refreshHistoryBtn" aria-label="最新にする"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg></button></div>
+      <p class="notice hidden" id="staleNote"></p>
+      <input type="search" id="filterStore" placeholder="店名・メモ・受付IDで検索" aria-label="店名・メモ・受付IDで検索">
+      <div class="filter-row">
+        <select id="filterMonth" aria-label="月"></select>
+        <select id="filterCategory" aria-label="勘定科目"><option value="">すべての科目</option></select>
+        <button type="button" class="chip" id="filterCheck" aria-pressed="false">要確認</button>
       </div>
-      <!-- 月別タブ -->
-      <div class="tab-content" id="tabMonthly">
-        <div class="history-filter">
-          <select id="filterCategoryMonthly">
-            <option value="">全カテゴリ</option>
-            <option value="消耗品費">消耗品費</option>
-            <option value="旅費交通費">旅費交通費</option>
-            <option value="通信費">通信費</option>
-            <option value="接待交際費">接待交際費</option>
-            <option value="会議費">会議費</option>
-            <option value="地代家賃">地代家賃</option>
-            <option value="水道光熱費">水道光熱費</option>
-            <option value="外注工賃">外注工賃</option>
-            <option value="雑費">雑費</option>
-            <option value="その他">その他</option>
-          </select>
+      <details class="form-details">
+        <summary>金額と期間で絞り込む</summary>
+        <div class="form-row">
+          <label class="field">金額（以上）<input type="number" id="filterAmountMin" class="num" inputmode="numeric" min="0"></label>
+          <label class="field">金額（以下）<input type="number" id="filterAmountMax" class="num" inputmode="numeric" min="0"></label>
         </div>
+        <div class="form-row">
+          <label class="field">日付（から）<input type="date" id="filterFrom" class="num"></label>
+          <label class="field">日付（まで）<input type="date" id="filterTo" class="num"></label>
+        </div>
+      </details>
+      <div class="list-sum"><span class="num" id="historySummary"></span><button type="button" class="btn btn-quiet btn-sm hidden" id="filterClearBtn">条件をクリア</button></div>
+      <div id="allHistoryList"></div>
+      <a class="btn btn-secondary btn-block sheet-link" id="sheetLink" href="#" target="_blank" rel="noopener">スプレッドシートを開く</a>
+    </main>
+
+    <!-- ========== 集計 ========== -->
+    <main data-view="report" class="hidden">
+      <div class="view-head"><h1>集計</h1></div>
+      <div class="segmented" role="group" aria-label="集計の種類">
+        <button type="button" class="tab-btn" data-tab="monthly" aria-pressed="true">月別</button>
+        <button type="button" class="tab-btn" data-tab="yearly" aria-pressed="false">年別</button>
+        <button type="button" class="tab-btn" data-tab="journal" aria-pressed="false">仕訳帳</button>
+        <button type="button" class="tab-btn" data-tab="audit" aria-pressed="false">変更ログ</button>
+      </div>
+      <div class="tab-content active" data-tab="monthly">
+        <select id="filterCategoryMonthly" aria-label="勘定科目"><option value="">すべての科目</option></select>
         <div id="monthlyView"></div>
       </div>
-      <!-- 年別タブ -->
-      <div class="tab-content" id="tabYearly">
-        <div id="yearlyView"></div>
+      <div class="tab-content" data-tab="yearly"><div id="yearlyView"></div></div>
+      <div class="tab-content" data-tab="journal">
+        <div class="filter-row"><select id="journalYear" aria-label="年"></select>
+          <button type="button" class="btn btn-primary" id="journalCsvBtn">CSVで保存</button></div>
+        <div id="journalPreview"></div>
       </div>
-      <!-- 仕訳帳タブ -->
-      <div class="tab-content" id="tabJournal">
-        <div class="journal-controls">
-          <select id="journalYear"></select>
-          <button class="btn btn-primary btn-sm" id="journalCsvBtn">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
-            CSVダウンロード
-          </button>
-        </div>
-        <div id="journalPreview">
-          <p class="history-empty">年度を選択してください</p>
-        </div>
+      <div class="tab-content" data-tab="audit">
+        <p class="help">登録・訂正・削除はスプレッドシートの「変更履歴」に自動で残ります（新しい500件を表示）。</p>
+        <button type="button" class="btn btn-secondary btn-block" id="verifyBtn">原本が書き換わっていないか点検する</button>
+        <p class="help" id="verifyResult" role="status"></p>
+        <div id="auditView"></div>
       </div>
-      <!-- 変更ログタブ（電子帳簿保存法：登録・訂正・削除の記録） -->
-      <div class="tab-content" id="tabAudit">
-        <p class="audit-note">登録・訂正・削除はスプレッドシートの「変更履歴」シートに自動で残ります（直近500件を表示）</p>
-        <div id="auditView"><p class="history-empty is-loading">読み込み中...</p></div>
-      </div>
-      <a class="sheet-link" id="sheetLink" href="#" target="_blank" rel="noopener">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 13v6a2 2 0 01-2 2H5a2 2 0 01-2-2V8a2 2 0 012-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
-        スプレッドシートを開く
-      </a>
-    </section>
+    </main>
+  </div>
 
-    <!-- 編集モーダル -->
-    <div class="modal-overlay hidden" id="editModal">
-      <div class="modal">
-        <div class="modal-header">
-          <h2>レコード編集</h2>
-          <button class="btn-icon" id="closeEditModalBtn" title="閉じる">
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-            </svg>
-          </button>
+  <nav class="nav" aria-label="画面の切り替え">
+    <button type="button" class="nav-btn" data-go="capture" aria-current="page"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg><span>撮影</span></button>
+    <button type="button" class="nav-btn" data-go="list"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3h14v18l-3-2-2 2-2-2-2 2-2-2-3 2z"/><path d="M9 8h6M9 12h6"/></svg><span>一覧</span></button>
+    <button type="button" class="nav-btn" data-go="report"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M12 20V4M20 20v-7"/></svg><span>集計</span></button>
+  </nav>
+
+  <!-- 設定 -->
+  <div class="modal-overlay hidden" id="settingsModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-label="設定">
+      <div class="modal-header"><h2>設定</h2><button type="button" class="icon-btn" id="closeSettingsBtn" aria-label="閉じる"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+      <div class="modal-body">
+        <label class="field">画面の明るさ<select id="themeSelect"><option value="auto">端末に合わせる</option><option value="light">ライト</option><option value="dark">ダーク</option></select></label>
+        <label class="field">Anthropic APIキー<input type="text" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="secret-input"></label>
+        <label class="field">スプレッドシートURL<input type="url" id="sheetUrlInput" placeholder="https://docs.google.com/spreadsheets/d/.../edit"></label>
+        <label class="field">Google Apps Script URL<input type="url" id="gasUrlInput" placeholder="https://script.google.com/macros/s/.../exec"></label>
+        <div class="field"><label for="gasTokenInput">アクセストークン</label>
+          <span class="token-row"><input type="text" id="gasTokenInput" placeholder="未設定" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" data-1p-ignore data-lpignore="true" class="secret-input">
+          <button type="button" class="btn btn-secondary btn-sm" id="genTokenBtn">生成</button></span></div>
+        <button type="button" class="btn btn-primary btn-block" id="saveAndCheckBtn">保存して接続チェック</button>
+        <div class="check-results hidden" id="checkResults"></div>
+        <button type="button" class="btn btn-secondary btn-block" id="restoreSettingsBtn">バックアップから復元</button>
+        <p class="help">復元するには、先にApps Script URLとアクセストークンを入れてください。</p>
+        <details class="gas-guide">
+          <summary class="gas-guide-toggle">GAS URLの取得手順</summary>
+          <div class="gas-guide-body">
+            <ol class="gas-steps">
+              <li><a href="https://script.google.com/home/projects/create" target="_blank" rel="noopener">Google Apps Scriptを新規作成</a></li>
+              <li>下のコードをコピーして貼り付けて保存<br><span class="setting-help">上のスプレッドシートURL入力済みならIDは自動で埋まります</span></li>
+              <li>「デプロイ」→「新しいデプロイ」→ 種類: ウェブアプリ / アクセス: 全員</li>
+              <li>発行されたURLを上の欄に貼り付け</li>
+            </ol>
+            <div class="gas-code-block">
+              <div class="gas-code-header">
+                <span>Code.gs</span>
+                <button class="btn btn-secondary btn-sm" id="copyGasCodeBtn">コピー</button>
+              </div>
+              <pre class="gas-code" id="gasCode"></pre>
+            </div>
+          </div>
+        </details>
+        <div class="share-section"><div class="qr-container" id="qrContainer"></div>
+          <p class="help">別の端末でこのQRを読み取ると、設定をそのまま引き継げます。APIキーが入っているので、人に見せないでください。</p></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 記録の編集 -->
+  <div class="modal-overlay hidden" id="editModal">
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="editTitle">
+      <div class="modal-header"><h2 id="editTitle">記録を直す</h2><button type="button" class="icon-btn" id="closeEditModalBtn" aria-label="閉じる"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button></div>
+      <div class="modal-body">
+        <div class="notice warn hidden" id="editIssues"><span></span><button type="button" class="btn-quiet" id="issueOkBtn">このままでよい</button></div>
+        <div class="edit-docs" id="editDocs"></div>
+        <div class="form-row">
+          <label class="field">金額（税込）<input type="number" id="editAmount" class="num" inputmode="numeric" min="0"></label>
+          <label class="field">日付<input type="date" id="editDate" class="num"></label>
         </div>
-        <div class="settings-body">
-          <label>店舗名 <input type="text" id="editStore"></label>
-          <div class="form-row">
-            <label class="form-half">日付 <input type="date" id="editDate"></label>
-            <label class="form-half">金額 <input type="number" id="editAmount" min="0" step="0.01"></label>
-          </div>
-          <label>勘定科目
-            <select id="editCategory">
-              <option value="消耗品費">消耗品費</option>
-              <option value="旅費交通費">旅費交通費</option>
-              <option value="通信費">通信費</option>
-              <option value="接待交際費">接待交際費</option>
-              <option value="会議費">会議費</option>
-              <option value="新聞図書費">新聞図書費</option>
-              <option value="地代家賃">地代家賃</option>
-              <option value="水道光熱費">水道光熱費</option>
-              <option value="修繕費">修繕費</option>
-              <option value="外注工賃">外注工賃</option>
-              <option value="広告宣伝費">広告宣伝費</option>
-              <option value="福利厚生費">福利厚生費</option>
-              <option value="雑費">雑費</option>
-              <option value="その他">その他</option>
-            </select>
-          </label>
-          <div class="form-row">
-            <label class="form-half">経費区分
-              <select id="editExpenseType">
-                <option value="事業">事業</option>
-                <option value="個人">個人</option>
-                <option value="家事按分">家事按分</option>
-              </select>
-            </label>
-            <label class="form-half">按分率（%）
-              <input type="number" id="editProration" min="0" max="100">
-            </label>
-          </div>
-          <label>メモ <input type="text" id="editMemo"></label>
-          <div class="form-actions">
-            <button class="btn btn-primary" id="editSaveBtn">更新</button>
-            <button class="btn btn-danger" id="editDeleteBtn">削除</button>
-          </div>
+        <label class="field">店舗名<input type="text" id="editStore" autocomplete="off"></label>
+        <label class="field">勘定科目<select id="editCategory"></select></label>
+        <div class="field"><span>支払方法</span><select id="editPayment" data-label="支払方法"><option value="クレジットカード">カード</option><option value="現金">現金</option><option value="電子マネー">電子マネー</option><option value="QRコード決済">QR決済</option><option value="銀行振込">振込</option><option value="その他">その他</option><option value="不明">不明</option></select></div>
+        <div class="field"><span>経費区分</span><select id="editExpenseType" data-label="経費区分"><option value="事業">事業</option><option value="按分">家事按分</option><option value="個人">個人</option></select></div>
+        <label class="field hidden" id="editProrationRow">仕事で使った割合（%）<input type="number" id="editProration" class="num" inputmode="numeric" min="0" max="100"></label>
+        <label class="field">メモ<input type="text" id="editMemo" autocomplete="off"></label>
+        <div class="form-row">
+          <label class="field">税区分<select id="editTaxRate"><option value="10%">10%</option><option value="8%">8%（軽減）</option><option value="混在">混在</option><option value="非課税">非課税</option><option value="不明">不明</option></select></label>
+          <label class="field">インボイス番号<input type="text" id="editInvoice" class="num" autocomplete="off"></label>
+        </div>
+        <div class="btn-pair">
+          <button type="button" class="btn btn-danger" id="editDeleteBtn">削除</button>
+          <button type="button" class="btn btn-primary" id="editSaveBtn">変更を保存</button>
         </div>
       </div>
     </div>
-
-    <!-- トースト通知 -->
-    <div class="toast-container" id="toastContainer"></div>
   </div>
+
+  <div class="zoom-box hidden" id="zoomBox" role="dialog" aria-label="レシートの拡大表示"><img id="zoomImage" alt="レシートの拡大表示"></div>
+  <div class="toast-container" id="toastContainer"></div>
 
   <script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/heic-to@1.4.2/dist/iife/heic-to.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
-  <script src="scanner.js?v=11"></script>
-  <script src="queue.js?v=2"></script>
-  <script src="app.js?v=35"></script>
+  <script src="scanner.js?v=12"></script>
+  <script src="queue.js?v=3"></script>
+  <script src="app.js?v=36"></script>
 </body>
 </html>

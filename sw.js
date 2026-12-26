@@ -1,63 +1,58 @@
-const CACHE_NAME = 'receipt-scanner-v27';
+const CACHE_NAME = 'receipt-scanner-v28';
+const FONT = 'https://cdn.jsdelivr.net/npm/@fontsource/';
 
 // 手動更新トリガー（クライアント側からpostMessage）
 self.addEventListener('message', (e) => {
   if (e.data && e.data.type === 'SKIP_WAITING') self.skipWaiting();
 });
-const ASSETS = [
-  './',
-  './index.html',
-  './style.css',
-  './app.js',
-  './manifest.json',
-  './scanner.js',
-  './queue.js',
+
+// アプリ本体。?v= は index.html と同じ番号にそろえる
+const ASSETS = ['./', './index.html', './style.css?v=23', './app.js?v=36', './scanner.js?v=12', './queue.js?v=3', './manifest.json',
+  './icons/pepperoniworks_black.png', './icons/pepperoniworks_white.png'];
+// 外部ライブラリ・フォント（取れなくてもアプリの更新は止めない）
+const EXTERNAL = [
   'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js',
   'https://cdn.jsdelivr.net/npm/heic-to@1.4.2/dist/iife/heic-to.js',
-  'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js'
+  'https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js',
+  FONT + 'line-seed-jp@6.0.0/400.css', FONT + 'line-seed-jp@6.0.0/700.css',
+  FONT + 'rajdhani@6.0.0/500.css', FONT + 'rajdhani@6.0.0/700.css'
 ];
 
 self.addEventListener('install', (e) => {
-  // skipWaiting はしない（ユーザーが更新ボタン押すまで待機）
-  e.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(ASSETS))
-  );
+  // skipWaiting はしない（作業中なら待ち、そうでなければアプリ側が切り替える）
+  e.waitUntil(caches.open(CACHE_NAME).then(async (c) => {
+    await c.addAll(ASSETS.map(u => new Request(u, { cache: 'no-cache' })));
+    await Promise.allSettled(EXTERNAL.map(u => fetch(u, { mode: 'no-cors' }).then(r => c.put(u, r))));
+  }));
 });
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
-    caches.keys().then(keys =>
-      Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))
-    ).then(() => self.clients.claim())
+    caches.keys().then(keys => Promise.all(keys.filter(k => k !== CACHE_NAME).map(k => caches.delete(k)))).then(() => self.clients.claim())
   );
 });
 
+const saveCopy = (req, res) => {
+  if (res && (res.ok || res.type === 'opaque')) { const clone = res.clone(); caches.open(CACHE_NAME).then(c => c.put(req, clone)); }
+  return res;
+};
+
 self.addEventListener('fetch', (e) => {
-  // API calls: network only
-  if (e.request.url.includes('api.anthropic.com') || e.request.url.includes('script.google.com')) {
+  const req = e.request, url = new URL(req.url);
+  if (req.method !== 'GET') return;
+  if (url.hostname === 'api.anthropic.com' || url.hostname.endsWith('google.com') || url.hostname.endsWith('googleusercontent.com')) return;
+
+  // 画面のHTML：最新を取りに行く。電波が弱くて3秒返らなければ手元の版で開く
+  if (req.mode === 'navigate' || url.pathname.endsWith('/index.html')) {
+    e.respondWith((async () => {
+      const cached = await caches.match('./index.html');
+      const net = fetch(req.url, { cache: 'no-cache' }).then(res => { if (res.ok) saveCopy('./index.html', res); return res; });
+      if (!cached) return net;
+      const slow = new Promise(r => setTimeout(() => r(cached), 3000));
+      return Promise.race([net.catch(() => cached), slow]);
+    })());
     return;
   }
-  // HTML / app.js / style.css: network-first (常に最新を取得、オフライン時のみキャッシュ)
-  const url = e.request.url;
-  if (url.includes('/index.html') || url.endsWith('/') || url.includes('app.js') || url.includes('scanner.js') || url.includes('queue.js') || url.includes('style.css')) {
-    e.respondWith(
-      // HTTPキャッシュも通さず必ず最新を取りに行く（古い app.js が残る問題の対策）
-      fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
-        return res;
-      }).catch(() => caches.match(e.request).then(r => r || caches.match(e.request, { ignoreSearch: true })))
-    );
-    return;
-  }
-  // その他（CDN libs, icons）: cache-first。取ってきたものは保存（OpenCV約10MBを毎回落とさないため）
-  e.respondWith(
-    caches.match(e.request).then(cached => cached || fetch(e.request).then(res => {
-      if (res && (res.ok || res.type === 'opaque') && e.request.method === 'GET') {
-        const clone = res.clone();
-        caches.open(CACHE_NAME).then(c => c.put(e.request, clone));
-      }
-      return res;
-    }))
-  );
+  // それ以外（番号付きのapp.js・CSS、ライブラリ、フォント、画像）は中身が変わらないので手元を優先
+  e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => saveCopy(req, res))));
 });

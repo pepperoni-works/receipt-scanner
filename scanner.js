@@ -498,7 +498,7 @@
           <button type="button" class="scan-mode-btn" data-mode="batch">まとめ撮り</button>
         </div>
         <div class="scanner-controls">
-          <button type="button" class="scan-round scan-alt" data-act="native" aria-label="標準カメラ">📷</button>
+          <button type="button" class="scan-round scan-alt" data-act="native" aria-label="標準カメラで撮る"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M23 19a2 2 0 01-2 2H3a2 2 0 01-2-2V8a2 2 0 012-2h4l2-3h6l2 3h4a2 2 0 012 2z"/><circle cx="12" cy="13" r="4"/></svg></button>
           <button type="button" class="scan-shutter" data-act="shoot" aria-label="撮影"></button>
           <button type="button" class="scan-round scan-done hidden" data-act="done"><span class="scan-done-count">0</span><small>完了</small></button>
           <span class="scan-round-spacer scan-done-spacer"></span>

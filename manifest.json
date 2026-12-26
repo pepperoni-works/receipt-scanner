@@ -4,8 +4,8 @@
   "description": "レシートを撮影してAI解析、スプレッドシートに自動記録",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#2563eb",
+  "background_color": "#E8EBEE",
+  "theme_color": "#171A1D",
   "orientation": "portrait",
   "icons": [
     {

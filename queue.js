@@ -106,27 +106,36 @@
       id: record.clientId, createdAt: Date.now(), kind: 'record', status: 'unsent',
       record, thumb: '', result: null, error: ''
     };
-    if (record.imageBase64) {
+    if (record.imageBase64 && record.imageMediaType !== 'application/pdf') {
       try {
         const bin = Uint8Array.from(atob(record.imageBase64), c => c.charCodeAt(0));
         item.thumb = await makeThumb(new Blob([bin], { type: record.imageMediaType || 'image/jpeg' }));
       } catch (_) {}
     }
     await putItem(item);
-    cachedCount++;
-    render();
+    await render();
     return item;
+  }
+
+  async function pendingInboxIds() {
+    return (await allItems()).filter(i => i.record && i.record.inboxId).map(i => i.record.inboxId);
   }
 
   // ---------- 処理 ----------
   let running = false;
   let rerun = false;
+  let sendingId = null;      // 今送っている1件
+
+  // 電波はあるのに送れなかった時は、少し待ってもう一度
+  let laterTimer = null;
+  function retryLater() { clearTimeout(laterTimer); laterTimer = setTimeout(processQueue, 20000); }
 
   function isOnline() { return navigator.onLine !== false; }
 
   async function processQueue() {
     if (running) { rerun = true; return; }
     if (!isOnline() || !window.App) return;
+    clearTimeout(laterTimer);
     running = true;
     try {
       do {
@@ -136,15 +145,18 @@
         if (App.getGasUrl()) {
           for (const it of items.filter(i => i.status === 'unsent')) {
             if (!isOnline()) break;
+            sendingId = it.id; render();
             try {
-              await App.postRecord(it.record);
+              const res = await App.postRecord(it.record);
               await deleteItem(it.id);
-              App.onQueueRecordSent && App.onQueueRecordSent(it.record);
+              App.onSent && App.onSent(it.record, res || {});
             } catch (err) {
+              // スプレッドシート側で断られたものは止めて見せる。通信エラーは次の機会に送り直す
               it.error = err.message || String(err);
+              if (err.server) it.status = 'error';
               await putItem(it);
-              break; // 通信エラーなら後で再試行
-            }
+              if (!err.server) { retryLater(); break; }
+            } finally { sendingId = null; render(); }
           }
         }
         // 2) 画像のAI解析（2枚ずつ並列）
@@ -186,35 +198,24 @@
     const ready = (await allItems()).filter(i => i.status === 'ready');
     if (!ready.length) return;
     if (!App.getGasUrl()) { showToast('GAS URLを設定してください', 'error'); return; }
-    let sent = 0, queued = 0;
+    const skipped = ready.filter(i => !(Number(i.result.amount) > 0)).length;
     for (const it of ready) {
+      if (!(Number(it.result.amount) > 0)) continue; // 金額が読めていないものは直してから
       const record = App.recordFromResult(it.result, it.expenseType);
       record.imageBase64 = it.imageBase64;
       record.imageMediaType = it.mediaType;
       record.clientId = it.id;
-      const sentItem = { id: it.id, createdAt: it.createdAt, kind: 'record', status: 'unsent', record, thumb: it.thumb, result: null, error: '' };
-      if (!isOnline()) { await putItem(sentItem); queued++; continue; }
-      try {
-        it.status = 'saving'; await putItem(it); render();
-        await App.postRecord(record);
-        await deleteItem(it.id);
-        App.onQueueRecordSent && App.onQueueRecordSent(record);
-        sent++;
-      } catch (err) {
-        await putItem(sentItem);
-        queued++;
-      }
+      await putItem({ id: it.id, createdAt: it.createdAt, kind: 'record', status: 'unsent', record, thumb: it.thumb, result: null, error: '' });
     }
-    render();
-    if (sent) showToast(`${sent}件を保存しました`);
-    if (queued) showToast(`${queued}件は電波が戻ったら自動で送ります`, 'error');
-    if (sent && App.refreshHistory) App.refreshHistory();
+    await render();
+    if (skipped) showToast(`金額が読めていない${skipped}件は「直す」で金額を入れてください`, 'error');
+    processQueue();
   }
 
   // ---------- 画面 ----------
   const STATUS_LABEL = {
-    pending: '解析待ち', analyzing: '解析中…', ready: '確認待ち', saving: '保存中…',
-    unsent: '送信待ち', error: 'エラー'
+    pending: '読み取り待ち', analyzing: '読み取り中', ready: '確認待ち', saving: '保存中',
+    unsent: '保存待ち', error: '止まっています'
   };
 
   function esc(s) { const d = document.createElement('div'); d.textContent = s == null ? '' : String(s); return d.innerHTML; }
@@ -233,37 +234,40 @@
     const nWait = items.filter(i => i.status === 'pending' || i.status === 'analyzing').length;
     const nUnsent = items.filter(i => i.status === 'unsent').length;
     const parts = [];
-    if (!isOnline()) parts.push('オフライン：電波が戻ったら自動で続きを処理します');
-    if (nWait) parts.push(`解析待ち ${nWait}件`);
-    if (nUnsent) parts.push(`送信待ち ${nUnsent}件`);
-    if (!App.getApiKey()) parts.push('API Keyが未設定です');
-    document.getElementById('queueStatus').textContent = parts.join(' ／ ');
+    if (!isOnline()) parts.push('電波がありません。戻ったら自動で続けます');
+    if (nWait && isOnline()) parts.push(`${nWait}件を読み取り中`);
+    if (nUnsent && isOnline()) parts.push(`${nUnsent}件を保存中`);
+    if (!App.getApiKey()) parts.push('APIキーが未設定です');
+    document.getElementById('queueStatus').textContent = parts.join('。');
 
     const saveBtn = document.getElementById('queueSaveAllBtn');
     saveBtn.disabled = !nReady;
-    saveBtn.textContent = nReady ? `確認待ち${nReady}件をまとめて保存` : 'まとめて保存';
+    saveBtn.classList.toggle('hidden', !nReady);
+    saveBtn.textContent = `${nReady}件をまとめて保存`;
 
     const listEl = document.getElementById('queueList');
     const seen = new Set([...listEl.querySelectorAll('.queue-item')].map(e => e.dataset.id));
     listEl.innerHTML = items.map(it => {
       const r = it.kind === 'record' ? it.record : it.result;
-      const title = r ? esc(r.store || '（店名なし）') : STATUS_LABEL[it.status];
-      const amt = r && r.amount !== '' && r.amount != null ? '¥' + Number(r.amount).toLocaleString() : '';
-      const meta = r ? [esc(r.date || ''), esc(r.category || '')].filter(Boolean).join(' / ') : '';
+      const st = it.id === sendingId ? 'saving' : it.status;
+      const title = r ? esc(r.store || '（店名なし）') : 'レシート';
+      const cur = r && r.currency && r.currency !== 'JPY' ? r.currency + ' ' : '¥';
+      const amt = !r ? '' : Number(r.amount) > 0 ? cur + Number(r.amount).toLocaleString() : '金額が読めていません';
+      const meta = r ? [esc(r.date || ''), esc(r.category || '')].filter(Boolean).join('　') : '';
       const err = it.error && it.status === 'error' ? `<div class="queue-err">${esc(it.error)}</div>` : '';
-      const canEdit = it.kind === 'image' && (it.status === 'ready' || it.status === 'error');
+      const canEdit = it.status === 'ready' || it.status === 'error';
       const canRetry = it.status === 'error';
       return `<div class="queue-item${seen.has(it.id) ? '' : ' enter'}" data-id="${esc(it.id)}">
         ${it.thumb ? `<img class="queue-thumb" src="${it.thumb}" alt="">` : '<div class="queue-thumb"></div>'}
         <div class="queue-body">
           <div class="queue-title">${title}${amt ? ` <span class="queue-amt">${amt}</span>` : ''}</div>
-          <div class="queue-meta"><span class="queue-badge s-${it.status}">${STATUS_LABEL[it.status]}</span> ${meta}</div>
+          <div class="queue-meta"><span class="queue-badge s-${st}">${STATUS_LABEL[st]}</span> ${meta}</div>
           ${err}
         </div>
         <div class="queue-actions">
-          ${canRetry ? '<button type="button" class="btn btn-secondary btn-sm" data-q="retry">再解析</button>' : ''}
-          ${canEdit ? '<button type="button" class="btn btn-secondary btn-sm" data-q="edit">修正</button>' : ''}
-          <button type="button" class="btn-icon queue-del" data-q="del" aria-label="削除">✕</button>
+          ${canRetry ? '<button type="button" class="btn btn-secondary btn-sm" data-q="retry">やり直す</button>' : ''}
+          ${canEdit ? '<button type="button" class="btn btn-secondary btn-sm" data-q="edit">直す</button>' : ''}
+          <button type="button" class="queue-del"${st === 'saving' ? ' disabled' : ''} data-q="del" aria-label="保存待ちから消す"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg></button>
         </div>
       </div>`;
     }).join('');
@@ -283,12 +287,12 @@
       if (!it) return render();
       const q = btn.dataset.q;
       if (q === 'del') {
-        if (!confirm('この1件を保存待ちから削除しますか？（スプレッドシートには送られません）')) return;
+        if (!confirm('この1件を消しますか？（スプレッドシートには保存されません）')) return;
         row.classList.add('leave');
         await new Promise(r => setTimeout(r, 200));
         await deleteItem(id); render();
       } else if (q === 'retry') {
-        it.status = 'pending'; it.error = ''; await putItem(it); render(); kick();
+        it.status = it.kind === 'record' ? 'unsent' : 'pending'; it.error = ''; await putItem(it); render(); kick();
       } else if (q === 'edit') {
         App.loadQueueItemIntoForm(it);
       }
@@ -299,7 +303,7 @@
   }
 
   window.ReceiptQueue = {
-    addImage, addRecord, processQueue: kick, render, deleteItem, getItem,
+    addImage, addRecord, pendingInboxIds, processQueue: kick, render, deleteItem, getItem,
     count: () => cachedCount, newId,
     init() { bindUi(); render(); kick(); }
   };
